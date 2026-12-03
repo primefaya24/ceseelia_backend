@@ -1718,7 +1718,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
       (`STRIPE_EVENT#<id>` as today); skipped when the subscription is set to cancel.
 - [x] U.4b Template in `layers/notifications` in the same style as the order emails (text +
       HTML).
-- [ ] U.4c **OWNER** _(owner, 2026-12-02: later, after the prod QA; or Claude replaces it with its own 30-day sweep)_ (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
+- [x] U.4c **OWNER** _(done 2026-12-02 by the owner: 30 days, live and test mode)_ (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
       emails › "Upcoming renewal events": **30 days**, in test mode and in live mode.
 
 ### U.5 Backend tests
@@ -2278,6 +2278,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | Stage U: U.4c done (owner set Stripe's upcoming renewal events to 30 days, live and test). Go Live plan cards say "Your own domain" (custom domains are live), not "coming soon". |
 | 2026-12-02 | Stage U released to prod (owner-approved): live Stripe yearly prices + portal + `invoice.upcoming`, backend and webapp deployed, ceseelia.com updated. Owner QA on prod and U.4c (Stripe renewal-event days) next. |
 | 2026-12-02 | Stage U on dev (Claude), waiting for the owner's QA before prod: yearly billing in BE/WA, test-mode Stripe set up, test-clock run passed, `planOfPrice` fix (replaced prices keep their plan). |
 | 2026-12-02 | Stage U planned (owner): plans billed yearly only (12× monthly + tax, non-refundable, shown as "$25 / month · Billed yearly: $300 + tax"), renewal reminder 30 days ahead, ceseelia.com and legal pages updated; storefront items with no hashtag titled "More to explore" (no empty chip). No live subscriptions to migrate. |
