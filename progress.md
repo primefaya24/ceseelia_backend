@@ -1718,7 +1718,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
       (`STRIPE_EVENT#<id>` as today); skipped when the subscription is set to cancel.
 - [x] U.4b Template in `layers/notifications` in the same style as the order emails (text +
       HTML).
-- [ ] U.4c **OWNER** _(owner, 2026-12-02: later, after the prod QA; or Claude replaces it with its own 30-day sweep)_ **OWNER** (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
+- [ ] U.4c **OWNER** _(owner, 2026-12-02: later, after the prod QA; or Claude replaces it with its own 30-day sweep)_ (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
       emails › "Upcoming renewal events": **30 days**, in test mode and in live mode.
 
 ### U.5 Backend tests
