@@ -1718,7 +1718,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
       (`STRIPE_EVENT#<id>` as today); skipped when the subscription is set to cancel.
 - [x] U.4b Template in `layers/notifications` in the same style as the order emails (text +
       HTML).
-- [ ] U.4c **OWNER** (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
+- [ ] U.4c **OWNER** _(owner, 2026-12-02: later, after the prod QA; or Claude replaces it with its own 30-day sweep)_ **OWNER** (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
       emails › "Upcoming renewal events": **30 days**, in test mode and in live mode.
 
 ### U.5 Backend tests
@@ -1738,7 +1738,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
       fees FAQ answer.
 - [x] U.7c Page titles and meta descriptions; JSON-LD offers carry the yearly price
       (`UnitPriceSpecification`, `unitCode: ANN`).
-- [ ] U.7d Check in headless Chrome at phone and desktop width, all three currencies; then
+- [x] U.7d Check in headless Chrome at phone and desktop width, all three currencies; then
       `deploy.sh` (only `ceseelia-v1/` and E383MU4U97FI2Y) **after the app's prod release** so
       the site never promises yearly before the app sells it.
 
@@ -1756,7 +1756,9 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 ### U.9 Release (OPS; **ask the owner before prod**)
 
-> **2026-12-02, Claude: everything is on dev, waiting for the owner's QA.** BE `7f0ed84`, `b291670`;
+> **2026-12-02, released (owner-approved: "push to prod as well as update ceseelia.com").** Live Stripe: 9 yearly prices, monthly ones archived (0 live subscriptions), portal, `invoice.upcoming` on the billing webhook, read back. Prod: backend then webapp deployed (runs green), `/store/public/plans` yearly, Terms live, a live Checkout for Spark CAD = 300.00/year (expired unpaid). ceseelia.com deployed and invalidated, badges checked live. Owner QA on prod next; U.4c and U.8d with it.
+>
+> **Earlier the same day, Claude: everything is on dev, waiting for the owner's QA.** BE `7f0ed84`, `b291670`;
 > WA `c1587ae`, `e721850` (dev.ceseelia.com deployed). Test mode: yearly prices for all 9
 > plan/currency pairs, monthly ones archived, portal updated; 5 old monthly test subscriptions
 > cancelled. **Found and fixed on dev:** a subscription on a price that gave its lookup key to a
@@ -1770,12 +1772,12 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 > owner's QA (dev stores are drafts). ceseelia.com changes are made locally (not deployed; U.7d).
 > Backend 1437 tests, webapp 877 specs, lint 0 errors.
 - [x] U.9a Push dev (backend, webapp), deploy dev, U.8.
-- [ ] U.9b **Ask the owner.** Live Stripe: `setup-billing-prices.mjs --write`,
+- [x] U.9b **Ask the owner.** Live Stripe: `setup-billing-prices.mjs --write`,
       `setup-billing-portal.mjs`, webhook events (U.3), list back and check. Owner: U.4c live.
-- [ ] U.9c Prod push: backend first, then webapp; watch both runs; check app.ceseelia.com plan
+- [x] U.9c Prod push: backend first, then webapp; watch both runs; check app.ceseelia.com plan
       cards and a live Checkout page up to the payment step (not paid).
-- [ ] U.9d Deploy ceseelia.com (U.7d), invalidate, check the live pages.
-- [ ] U.9e Changelogs, §1, `CLAUDE.md` (plans are yearly).
+- [x] U.9d Deploy ceseelia.com (U.7d), invalidate, check the live pages.
+- [x] U.9e Changelogs, §1, `CLAUDE.md` (plans are yearly).
 
 ## 7. Stage 5 — Checkout, orders & payments
 
@@ -2276,6 +2278,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | Stage U released to prod (owner-approved): live Stripe yearly prices + portal + `invoice.upcoming`, backend and webapp deployed, ceseelia.com updated. Owner QA on prod and U.4c (Stripe renewal-event days) next. |
 | 2026-12-02 | Stage U on dev (Claude), waiting for the owner's QA before prod: yearly billing in BE/WA, test-mode Stripe set up, test-clock run passed, `planOfPrice` fix (replaced prices keep their plan). |
 | 2026-12-02 | Stage U planned (owner): plans billed yearly only (12× monthly + tax, non-refundable, shown as "$25 / month · Billed yearly: $300 + tax"), renewal reminder 30 days ahead, ceseelia.com and legal pages updated; storefront items with no hashtag titled "More to explore" (no empty chip). No live subscriptions to migrate. |
 | 2026-11-23 | Owner: category priority levels retired, replaced by drag-to-reorder. `POST /store/category/reorder` `{storeId, categoryIds}` (store members; must list every category once; 409 `CATEGORIES_CHANGED`) sets `storeCategoryOrder` (0 first) in transactions of 100. `storeCategoriyPriority` is optional, accepted from old webapps but no longer written; old rows keep it (the webapp orders not-yet-placed categories by it). |
