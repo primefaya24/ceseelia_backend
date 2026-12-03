@@ -43,7 +43,7 @@ export interface PlanDefinition {
   billingInterval: typeof PLAN_BILLING_INTERVAL;
   /** Default platform commission per order, cents per currency (FIXED; an admin can override, P.6). */
   commissionMinor: PerCurrency;
-  /** Custom domains are offered on this plan ("coming soon" until 9.8). */
+  /** Custom domains (9.8, live since 2026-11-16) are offered on this plan. */
   customDomain: boolean;
 }
 
