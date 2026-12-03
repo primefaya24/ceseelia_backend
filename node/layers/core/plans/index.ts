@@ -12,7 +12,15 @@ import { PAID_PLANS_ENABLED } from "../../../config";
  *
  * Amounts are whole cents per currency. A subscription is billed in the currency of the store's
  * Stripe account country (assumption A1 in progress.md §6a).
+ *
+ * Stage U (owner, 2026-12-02): plans are billed **yearly only**, in advance, at 12 × the monthly
+ * price, plus tax, non-refundable. `monthlyPriceMinor` stays as the monthly equivalent the
+ * webapp and ceseelia.com show ("$25 / month · Billed yearly: $300 + tax"); `yearlyPriceMinor`
+ * is what Stripe charges.
  */
+
+/** How often a plan is billed (Stage U: yearly only). */
+export const PLAN_BILLING_INTERVAL = "year" as const;
 
 /** Every plan, cheapest first: the order the webapp shows them in and the order of `planRank`. */
 export const STORE_PLANS = ["SPARK", "NOVA", "LUMINA"] as const;
@@ -27,30 +35,41 @@ export type PerCurrency = Record<CurrencyCode, number>;
 export interface PlanDefinition {
   id: StorePlan;
   name: string;
-  /** Monthly subscription price, cents per currency. */
+  /** The monthly equivalent shown to merchants (yearly / 12), cents per currency. Not charged as such. */
   monthlyPriceMinor: PerCurrency;
+  /** What Stripe charges once a year (12 × monthly), cents per currency, before tax. */
+  yearlyPriceMinor: PerCurrency;
+  /** Always "year" (Stage U). */
+  billingInterval: typeof PLAN_BILLING_INTERVAL;
   /** Default platform commission per order, cents per currency (FIXED; an admin can override, P.6). */
   commissionMinor: PerCurrency;
   /** Custom domains are offered on this plan ("coming soon" until 9.8). */
   customDomain: boolean;
 }
 
+const yearly = (monthly: PerCurrency): PerCurrency =>
+  Object.freeze(Object.fromEntries(Object.entries(monthly).map(([c, m]) => [c, m * 12])) as PerCurrency);
+
+function plan(def: Omit<PlanDefinition, "yearlyPriceMinor" | "billingInterval">): Readonly<PlanDefinition> {
+  return Object.freeze({ ...def, yearlyPriceMinor: yearly(def.monthlyPriceMinor), billingInterval: PLAN_BILLING_INTERVAL });
+}
+
 export const PLANS: Readonly<Record<StorePlan, Readonly<PlanDefinition>>> = Object.freeze({
-  SPARK: Object.freeze({
+  SPARK: plan({
     id: "SPARK",
     name: "Spark",
     monthlyPriceMinor: Object.freeze({ CAD: 2500, AUD: 2500, USD: 1900 }),
     commissionMinor: Object.freeze({ CAD: 195, AUD: 195, USD: 145 }),
     customDomain: true,
   }),
-  NOVA: Object.freeze({
+  NOVA: plan({
     id: "NOVA",
     name: "Nova",
     monthlyPriceMinor: Object.freeze({ CAD: 4900, AUD: 4900, USD: 3900 }),
     commissionMinor: Object.freeze({ CAD: 95, AUD: 95, USD: 75 }),
     customDomain: true,
   }),
-  LUMINA: Object.freeze({
+  LUMINA: plan({
     id: "LUMINA",
     name: "Lumina",
     monthlyPriceMinor: Object.freeze({ CAD: 7900, AUD: 7900, USD: 6500 }),

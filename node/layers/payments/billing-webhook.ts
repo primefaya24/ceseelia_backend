@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { getStripe, getStripeSecrets, PaymentsNotConfiguredError } from "./stripe";
 import { forgetExpiredCheckout, syncSubscription } from "./subscription-sync";
 import { log } from "../core/logger";
+import { sendRenewalReminder } from "./renewal-reminder";
 
 /*
  * POST /api/v1/billing/stripe-webhook (progress.md P.5): the platform account's subscription
@@ -82,7 +83,11 @@ export async function handleBillingWebhook(req: Request, res: Response): Promise
   }
 
   try {
-    if (event.type === "checkout.session.expired") {
+    if (event.type === "invoice.upcoming") {
+      // Stage U.4: the yearly renewal reminder email.
+      const outcome = await sendRenewalReminder(event);
+      log.info(`[billing webhook] ${event.id} renewal reminder: ${outcome}`);
+    } else if (event.type === "checkout.session.expired") {
       const s = event.data.object as Stripe.Checkout.Session;
       if (s.mode === "subscription") await forgetExpiredCheckout(s.metadata?.storeId, s.id);
     } else {

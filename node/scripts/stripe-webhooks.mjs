@@ -42,6 +42,8 @@ export const webhooks = (API_BASE) => [
       "customer.subscription.resumed",
       "invoice.paid",
       "invoice.payment_failed",
+      // The yearly renewal reminder (Stage U.4): sent N days before renewal (Dashboard setting, 30).
+      "invoice.upcoming",
       // A downgrade at the period's end is a subscription schedule (Stage Q.4).
       "subscription_schedule.created",
       "subscription_schedule.updated",

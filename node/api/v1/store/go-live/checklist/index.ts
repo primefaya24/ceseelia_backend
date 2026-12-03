@@ -16,7 +16,7 @@ import { getStoreDomain } from "../../../../../layers/aws/dynamodb/dynamo-entiti
 /*
  * GET /store/go-live/checklist/:storeId (store members, progress.md P.4a)
  * → { status, plan, suspended, canGoLive, ready, steps: [{id, ok, message}], billingCurrency,
- *     plans: [{id, name, monthlyPriceMinor, commissionMinor, customDomain, available,
+ *     plans: [{id, name, monthlyPriceMinor, yearlyPriceMinor, billingInterval, commissionMinor, customDomain, available,
  *              unavailableReason}] }
  * steps: STORE_NAME, ITEMS, FULFILMENT, PAYMENTS (Stripe read live, as payments/status does).
  * ready: every step ok. canGoLive: this user may press Go Live (platform admin or store ADMIN).

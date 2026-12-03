@@ -3,7 +3,7 @@
 //   Upgrades (Spark → Nova → Lumina) switch now and the difference for the rest of the month is
 //   charged at once (`always_invoice`). Downgrades wait until the period ends, so a store keeps
 //   what it paid for; our webhook follows the subscription when Stripe makes the switch.
-//   The plans offered are every plan in PLANS (product + its monthly prices, found by lookup
+//   The plans offered are every plan in PLANS (product + its yearly prices, Stage U, found by lookup
 //   key), so the portal can't drift from the code. Run setup-billing-prices.mjs first.
 //   npm run build first (PLANS is read from dist/).
 // Changes the default portal configuration (the one `billingPortal.sessions.create` uses).
@@ -49,9 +49,11 @@ const planProducts = [];
 for (const plan of STORE_PLANS) {
   const product = products.find((p) => p.metadata?.ceseelia_plan === plan);
   if (!product) throw new Error(`No product for ${plan}: run setup-billing-prices.mjs --write first.`);
-  const keys = Object.keys(PLANS[plan].monthlyPriceMinor).map((c) => planPriceLookupKey(plan, c));
+  const keys = Object.keys(PLANS[plan].yearlyPriceMinor).map((c) => planPriceLookupKey(plan, c));
   const { data } = await stripe.prices.list({ lookup_keys: keys, active: true, limit: 10 });
   if (data.length !== keys.length) throw new Error(`${plan}: ${data.length} of ${keys.length} prices found: run setup-billing-prices.mjs --write first.`);
+  const notYearly = data.filter((p) => p.recurring?.interval !== "year");
+  if (notYearly.length) throw new Error(`${plan}: ${notYearly.map((p) => p.lookup_key).join(", ")} not yearly: run setup-billing-prices.mjs --write first.`);
   planProducts.push({ product: product.id, prices: data.map((p) => p.id) });
   console.log(`  ${plan}: ${product.id} · ${data.map((p) => p.lookup_key).join(", ")}`);
 }

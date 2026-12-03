@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { WEBAPP_URL } from "../../config";
-import { PLANS, planFromLookupKey, planPriceLookupKey, StorePlan } from "../core/plans";
+import { PLAN_BILLING_INTERVAL, PLANS, planFromLookupKey, planPriceLookupKey, StorePlan } from "../core/plans";
 import { SubscriptionSnapshot } from "../core/billing";
 import { getBillingCustomerId, saveBillingCustomerId } from "../aws/dynamodb/dynamo-entities/billing";
 import { getStripe } from "./stripe";
@@ -27,8 +27,9 @@ const priceCache = new Map<string, { id: string; at: number }>();
 
 /*
  * The Stripe price for a plan, found by lookup key (`ceseelia_spark_cad`; created by
- * scripts/setup-billing-prices.mjs). It must charge exactly what PLANS says, monthly, in that
- * currency, or nobody is charged a price the app didn't show.
+ * scripts/setup-billing-prices.mjs). It must charge exactly what PLANS says, yearly (Stage U), in
+ * that currency, or nobody is charged a price the app didn't show: a leftover monthly price is
+ * refused too.
  */
 export async function resolvePlanPrice(plan: StorePlan, currency: BillingCurrency): Promise<string> {
   const key = planPriceLookupKey(plan, currency);
@@ -39,16 +40,16 @@ export async function resolvePlanPrice(plan: StorePlan, currency: BillingCurrenc
   const stripe = await getStripe();
   const { data } = await stripe.prices.list({ lookup_keys: [key], active: true, limit: 1 });
   const price = data[0];
-  const expected = PLANS[plan].monthlyPriceMinor[currency];
+  const expected = PLANS[plan].yearlyPriceMinor[currency];
   if (
     !price ||
     price.currency.toUpperCase() !== currency ||
     price.unit_amount !== expected ||
     price.type !== "recurring" ||
-    price.recurring?.interval !== "month" ||
+    price.recurring?.interval !== PLAN_BILLING_INTERVAL ||
     price.recurring?.interval_count !== 1
   ) {
-    throw new BillingNotConfiguredError(`price "${key}" is missing or doesn't match ${expected} ${currency}/month`);
+    throw new BillingNotConfiguredError(`price "${key}" is missing or doesn't match ${expected} ${currency}/${PLAN_BILLING_INTERVAL}`);
   }
   priceCache.set(key, { id: price.id, at: Date.now() });
   return price.id;

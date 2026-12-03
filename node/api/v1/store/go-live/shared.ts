@@ -6,6 +6,9 @@ export interface GoLivePlanOption {
   name: string;
   /** null until Stripe is connected (the billing currency comes from its country). */
   monthlyPriceMinor: number | null;
+  /** What's charged once a year (Stage U), before tax; null like monthlyPriceMinor. */
+  yearlyPriceMinor: number | null;
+  billingInterval: "year";
   commissionMinor: number | null;
   customDomain: boolean;
   /** Can be chosen now (plans need PAID_PLANS_ENABLED, P.5, unless an admin gave it). */
@@ -26,6 +29,8 @@ export function planOptions(
       id,
       name: p.name,
       monthlyPriceMinor: currency ? p.monthlyPriceMinor[currency] : null,
+      yearlyPriceMinor: currency ? p.yearlyPriceMinor[currency] : null,
+      billingInterval: p.billingInterval,
       commissionMinor: currency ? p.commissionMinor[currency] : null,
       customDomain: p.customDomain,
       available: reason === null,

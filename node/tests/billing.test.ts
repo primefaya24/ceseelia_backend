@@ -200,7 +200,7 @@ beforeEach(() => {
   ddb.on(UpdateCommand).resolves({});
   ddb.on(PutCommand).resolves({});
   stripe.prices.list.mockResolvedValue({
-    data: [{ id: "price_spark_cad", currency: "cad", unit_amount: 2500, type: "recurring", recurring: { interval: "month", interval_count: 1 } }],
+    data: [{ id: "price_spark_cad", currency: "cad", unit_amount: 30000, type: "recurring", recurring: { interval: "year", interval_count: 1 } }],
   });
   stripe.customers.create.mockResolvedValue({ id: "cus_new" });
   stripe.checkout.sessions.create.mockResolvedValue({ id: "cs_1", url: "https://checkout.stripe.com/c/cs_1" });
@@ -314,11 +314,26 @@ describe("subscription rules (P.5)", () => {
     expect(await resolvePlanPrice("SPARK", "CAD")).toBe("price_spark_cad");
     resetBillingPriceCache();
     stripe.prices.list.mockResolvedValue({
-      data: [{ id: "p", currency: "cad", unit_amount: 2000, type: "recurring", recurring: { interval: "month", interval_count: 1 } }],
+      data: [{ id: "p", currency: "cad", unit_amount: 20000, type: "recurring", recurring: { interval: "year", interval_count: 1 } }],
     });
-    await expect(resolvePlanPrice("SPARK", "CAD")).rejects.toThrow(/doesn't match 2500 CAD/);
+    await expect(resolvePlanPrice("SPARK", "CAD")).rejects.toThrow(/doesn't match 30000 CAD\/year/);
     stripe.prices.list.mockResolvedValue({ data: [] });
     await expect(resolvePlanPrice("NOVA", "USD")).rejects.toThrow(/missing/);
+  });
+
+  it("refuses a leftover monthly price, even at the old monthly amount (Stage U)", async () => {
+    resetBillingPriceCache();
+    for (const [amount, interval, count] of [
+      [2500, "month", 1],
+      [30000, "month", 1],
+      [30000, "month", 12],
+      [30000, "year", 2],
+    ] as const) {
+      stripe.prices.list.mockResolvedValue({
+        data: [{ id: "p", currency: "cad", unit_amount: amount, type: "recurring", recurring: { interval, interval_count: count } }],
+      });
+      await expect(resolvePlanPrice("SPARK", "CAD")).rejects.toThrow(/Billing is not configured/);
+    }
   });
 });
 
@@ -602,7 +617,7 @@ describe("Go Live on a paid plan (P.5)", () => {
     expect((await post("/go-live", { storeId: STORE, plan: "SPARK" })).body.checkoutUrl).toBe("https://open");
     expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
     stripe.prices.list.mockResolvedValue({
-      data: [{ id: "price_nova_cad", currency: "cad", unit_amount: 4900, type: "recurring", recurring: { interval: "month", interval_count: 1 } }],
+      data: [{ id: "price_nova_cad", currency: "cad", unit_amount: 58800, type: "recurring", recurring: { interval: "year", interval_count: 1 } }],
     });
     await post("/go-live", { storeId: STORE, plan: "NOVA" });
     expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith("cs_0");

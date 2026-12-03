@@ -202,6 +202,35 @@ export function reviewDecisionEmail(storeName: string, approved: boolean, messag
   };
 }
 
+/*
+ * Stage U.4: the yearly plan renews soon, to the person who pays for it. The amount is the
+ * upcoming invoice's total (tax included).
+ */
+export function renewalReminderEmail(r: {
+  storeName: string;
+  planName: string;
+  totalMinor: number;
+  currency: string;
+  renewsOn: string | null;
+  billingUrl: string;
+}): RenderedEmail {
+  const store = r.storeName || "your store";
+  const when = r.renewsOn ? `on <strong>${e(r.renewsOn)}</strong>` : "soon";
+  return {
+    subject: `Your Ceseelia ${r.planName} plan renews ${r.renewsOn ? `on ${r.renewsOn}` : "soon"}`,
+    html: layout(
+      "Your yearly plan renews soon",
+      [
+        p(`The <strong>${e(r.planName)}</strong> plan for <strong>${e(store)}</strong> renews ${when}.`),
+        p(`We'll charge <strong>${money(r.totalMinor, r.currency)} ${e(r.currency)}</strong> for the next year, taxes included, to the card on file.`),
+        p(`Nothing to do if you'd like to keep selling. To change plans or stop the renewal, open <strong>Plan &amp; billing</strong> before that date. If you cancel, your store stays live until the paid year ends. Fees already paid aren't refunded.`),
+        button(r.billingUrl, "Open Plan & billing"),
+      ].join(""),
+      "You're getting this because you pay for a Ceseelia plan. Reply to this email if you have questions."
+    ),
+  };
+}
+
 /* L.7: the code that proves a shopper owns their rewards email. No link, so it can't be phished into a login page. */
 export function rewardsCodeEmail(storeName: string, code: string, minutes: number): RenderedEmail {
   return {

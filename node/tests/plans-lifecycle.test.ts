@@ -56,6 +56,21 @@ describe("plan catalogue (P.1)", () => {
     });
   });
 
+  it("is billed yearly only: 12 × the monthly price in every currency (Stage U, 2026-12-02)", () => {
+    expect(PLANS.SPARK.yearlyPriceMinor).toEqual({ CAD: 30000, AUD: 30000, USD: 22800 });
+    expect(PLANS.NOVA.yearlyPriceMinor).toEqual({ CAD: 58800, AUD: 58800, USD: 46800 });
+    expect(PLANS.LUMINA.yearlyPriceMinor).toEqual({ CAD: 94800, AUD: 94800, USD: 78000 });
+    for (const id of STORE_PLANS) {
+      expect(PLANS[id].billingInterval).toBe("year");
+      for (const cur of ["CAD", "AUD", "USD"] as const) {
+        expect(PLANS[id].yearlyPriceMinor[cur]).toBe(PLANS[id].monthlyPriceMinor[cur] * 12);
+      }
+    }
+    expect(() => {
+      (PLANS.SPARK.yearlyPriceMinor as any).CAD = 1;
+    }).toThrow();
+  });
+
   it("ranks the plans cheapest first: a higher rank is an upgrade", () => {
     expect(STORE_PLANS.map(planRank)).toEqual([1, 2, 3]);
     for (const none of ["NONE", "FREE", "", null, undefined]) expect(planRank(none)).toBe(0);

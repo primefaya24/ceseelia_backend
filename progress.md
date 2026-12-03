@@ -1654,6 +1654,115 @@ on every item. Each task names its side: **BE** (this repo), **WA** (webapp, its
       currency both modes; delivery fee converted; orders record the rate.
 - [x] T.9c Push dev, deploy dev, T.9b. **Ask the owner**, then prod (backend first, webapp after).
 
+## 6e. Stage U — Yearly billing, and a title for items with no hashtag (owner, 2026-12-02)
+
+Two changes. **(1)** On the storefront, items with no hashtag fall into a group with an empty
+label: an empty chip under the categories, an untitled section at the end, and a chip that
+can't scroll (its id is `''`). Webapp only (WA §6e U.1). **(2)** All three plans are billed
+**yearly only**, at 12× today's monthly price plus tax, non-refundable (as Shopify does). No
+monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, its
+`progress.md` §6e), **SITE** (ceseelia.com, `~/Documents/CodeCommit/ceseelia-v1`), **OPS**
+(Claude), **OWNER**. The prod push only after the owner confirms.
+
+### U.0 Decisions (owner, 2026-12-02: all settled)
+- [x] U.0a Items with no hashtag get a section titled **"More to explore"** (hardcoded, for
+      every store), always last in their category. Its chip shows only when the category also
+      has hashtag groups; a category with no hashtags shows no chips and no title. Never an
+      empty chip.
+- [x] U.0b **Yearly only**, 12× the monthly price, plus applicable taxes:
+      Spark CAD/AUD 300, USD 228 · Nova CAD/AUD 588, USD 468 · Lumina CAD/AUD 948, USD 780.
+      Per-order fees unchanged (Spark 1.95/1.95/1.45, Nova 0.95/0.95/0.75, Lumina 0).
+- [x] U.0c **Non-refundable.** Cancelling stops the next renewal; the store stays live until
+      the paid year ends, then goes back to a draft (`PLAN_ENDED`, as today). Upgrades start at
+      once with the prorated difference for the rest of the year charged right away;
+      downgrades start at the renewal date. Failed renewal: Smart Retries + the 7 days' grace,
+      as today.
+- [x] U.0d **Display, option B** (like Shopify): the big number stays the monthly equivalent
+      (**$25 / month**) with a clear **"Billed yearly: $300 + tax"** badge, on ceseelia.com and
+      app.ceseelia.com. Stripe Checkout and invoices show the yearly amount.
+- [x] U.0e **No live subscriptions exist** (owner, 2026-12-02): the live monthly prices are
+      replaced outright, no migration.
+- [x] U.0f **Renewal reminder email** before each yearly renewal (30 days ahead).
+
+### U.1 Storefront "More to explore" (WA only, see WA §6e U.1)
+
+### U.2 Plan catalogue (BE)
+- [ ] U.2a `layers/core/plans`: `yearlyPriceMinor` per currency (CAD 30000 / 58800 / 94800,
+      AUD the same, USD 22800 / 46800 / 78000) is the billed price; `monthlyPriceMinor` stays as
+      `yearly / 12` for display and the cost estimate (no rounding: all divide evenly);
+      `billingInterval: "year"`. A spec checks yearly = 12 × monthly for every plan and currency.
+- [ ] U.2b The plans/go-live responses add `yearlyPriceMinor` and `billingInterval` (old webapps
+      keep reading `monthlyPriceMinor`, so nothing breaks between the BE and WA deploys).
+- [ ] U.2c `layers/payments/billing.ts`: the price check expects `interval: "year"`,
+      `interval_count: 1` and the yearly amount; a monthly price is refused
+      (`PLAN_PRICE_MISMATCH`, as for a wrong amount) so a stale price can't be sold.
+- [ ] U.2d Grep every other "month" tied to plan billing (go-live checklist hints, admin
+      plan views, gifted plans) and switch to yearly where it's about the plan charge. The
+      commission report stays monthly (it's about orders).
+
+### U.3 Stripe scripts (BE + OPS)
+- [ ] U.3a `scripts/setup-billing-prices.mjs`: yearly recurring prices from `yearlyPriceMinor`,
+      taking over the same lookup keys (`transfer_lookup_key`), old monthly prices archived
+      (`active: false`). Dry run by default, `--write` to apply; prints = / ~ / + per key.
+- [ ] U.3b `scripts/setup-billing-portal.mjs`: products list the yearly prices only; proration on
+      upgrade (charge now), downgrade and cancel at period end. Kept idempotent.
+- [ ] U.3c `scripts/stripe-webhooks.mjs`: add `invoice.upcoming` to the billing webhook events.
+- [ ] U.3d Dev / test mode: run all three with `--write`; list the prices back and check each
+      amount, currency and interval. Any test-mode monthly subscriptions on dev stores are
+      cancelled (dev data).
+
+### U.4 Renewal reminder (BE + OWNER)
+- [ ] U.4a Billing webhook: `invoice.upcoming` for a plan subscription → email the store's
+      admins: plan, amount + tax, renewal date, "Cancel before <date> to avoid renewal; fees
+      already paid aren't refunded", link to Plan & billing. Once per invoice
+      (`STRIPE_EVENT#<id>` as today); skipped when the subscription is set to cancel.
+- [ ] U.4b Template in `layers/notifications` in the same style as the order emails (text +
+      HTML).
+- [ ] U.4c **OWNER** (Dashboard only, no API): Stripe › Settings › Billing › Subscriptions and
+      emails › "Upcoming renewal events": **30 days**, in test mode and in live mode.
+
+### U.5 Backend tests
+- [ ] U.5a Specs: plan catalogue (U.2a), price check accepts yearly / refuses monthly (U.2c),
+      responses carry the new fields (U.2b), `invoice.upcoming` sends one email, not twice for a
+      repeated event, none for a cancelling subscription or a non-plan invoice (U.4a).
+- [ ] U.5b `npm test`, lint, typecheck green.
+
+### U.6 Webapp (WA §6e U.2–U.6)
+
+### U.7 ceseelia.com (SITE)
+- [ ] U.7a Home and /pricing/ cards: keep "$25 / month", add the "Billed yearly: $300 + tax"
+      badge per plan, following the CAD / USD / AUD switch (`site.js`, new `data-yearly`).
+- [ ] U.7b /pricing/ price table: "Spark, yearly" rows with the yearly amounts (and the monthly
+      equivalent); the billing FAQ ("Yearly, in advance", non-refundable, renewal reminder,
+      upgrades prorated, cancel stops renewal); home's "Monthly plans, no contracts" line and the
+      fees FAQ answer.
+- [ ] U.7c Page titles and meta descriptions; JSON-LD offers carry the yearly price
+      (`UnitPriceSpecification`, `unitCode: ANN`).
+- [ ] U.7d Check in headless Chrome at phone and desktop width, all three currencies; then
+      `deploy.sh` (only `ceseelia-v1/` and E383MU4U97FI2Y) **after the app's prod release** so
+      the site never promises yearly before the app sells it.
+
+### U.8 End-to-end in Stripe test mode (OPS, dev)
+- [ ] U.8a Go Live on a dev store with Spark: Checkout shows CAD 300/year + tax; paid → store
+      live; Plan & billing shows the renewal date a year out.
+- [ ] U.8b With a Stripe test clock (a script that makes a clocked customer + subscription for a
+      dev store): advance to 30 days before renewal → `invoice.upcoming` → reminder email;
+      upgrade Spark → Nova mid-year → prorated invoice paid at once; downgrade → scheduled for
+      the renewal date; cancel → live until the year ends, then DRAFT `PLAN_ENDED`; failed
+      renewal card → grace, then paused.
+- [ ] U.8c USD and AUD: one checkout each shows 228 / 300 a year.
+- [ ] U.8d Storefront "More to explore" on a dev store with tagged and untagged items, and one
+      with untagged only (headless Chrome, phone and desktop).
+
+### U.9 Release (OPS; **ask the owner before prod**)
+- [ ] U.9a Push dev (backend, webapp), deploy dev, U.8.
+- [ ] U.9b **Ask the owner.** Live Stripe: `setup-billing-prices.mjs --write`,
+      `setup-billing-portal.mjs`, webhook events (U.3), list back and check. Owner: U.4c live.
+- [ ] U.9c Prod push: backend first, then webapp; watch both runs; check app.ceseelia.com plan
+      cards and a live Checkout page up to the payment step (not paid).
+- [ ] U.9d Deploy ceseelia.com (U.7d), invalidate, check the live pages.
+- [ ] U.9e Changelogs, §1, `CLAUDE.md` (plans are yearly).
+
 ## 7. Stage 5 — Checkout, orders & payments
 
 - [x] 5.1 Decision (2026-11-11): **Stripe Connect, Standard accounts**, direct charges. Recorded
@@ -2153,6 +2262,7 @@ on every item. Each task names its side: **BE** (this repo), **WA** (webapp, its
 
 | Date | Change |
 |---|---|
+| 2026-12-02 | Stage U planned (owner): plans billed yearly only (12× monthly + tax, non-refundable, shown as "$25 / month · Billed yearly: $300 + tax"), renewal reminder 30 days ahead, ceseelia.com and legal pages updated; storefront items with no hashtag titled "More to explore" (no empty chip). No live subscriptions to migrate. |
 | 2026-11-23 | Owner: category priority levels retired, replaced by drag-to-reorder. `POST /store/category/reorder` `{storeId, categoryIds}` (store members; must list every category once; 409 `CATEGORIES_CHANGED`) sets `storeCategoryOrder` (0 first) in transactions of 100. `storeCategoriyPriority` is optional, accepted from old webapps but no longer written; old rows keep it (the webapp orders not-yet-placed categories by it). |
 | 2026-11-23 | Stage T (owner): stock required (blank refused in the webapp), sold-out items sent and shown last; Go Live FULFILMENT needs `general.taxReviewed`; a new store's currency from the caller's location (`currencyCode` on both create routes, `GET /merchant/suggested-currency`); automatic prices in other currencies (`layers/core/fx`: daily Frankfurter/ECB rates in `APP_FX / LATEST`, `currencyRounding`, filled in `toPublicInventory`, quotes and orders record `fx`); only the main currency needs a delivery fee; `POST /store/currencies/main` (KEEP_NUMBERS / CONVERT); get-data returns `fx`. |
 | 2026-11-22 | Overview redesign (owner): `GET /store/overview?days=7|30|90` adds the range (`current` / `previous`, its days, best sellers over it), `recentOrders`, `ordersToDo`, `activity` (orders, reviews, shopper messages), `attention` and best sellers' photos; 15 s cache per store/zone/range, forgotten by `markOrderPaid` (`store-stats/overview-cache`). `GET /admin/get-overview-data?days=` adds the range, commission per day and `recentOrders` across stores. Old webapps keep working (no `days` = as before). |

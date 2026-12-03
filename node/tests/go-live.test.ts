@@ -200,6 +200,10 @@ describe("goLiveChecklist (P.4a)", () => {
     expect(planOptions(null)[0]).toMatchObject({ monthlyPriceMinor: null, commissionMinor: null });
     expect(opts.map((o) => o.commissionMinor)).toEqual([145, 75, 0]);
     expect(opts.map((o) => o.monthlyPriceMinor)).toEqual([1900, 3900, 6500]);
+    // Stage U: billed yearly; the monthly figure stays for display.
+    expect(opts.map((o) => o.yearlyPriceMinor)).toEqual([22800, 46800, 78000]);
+    expect(opts.every((o) => o.billingInterval === "year")).toBe(true);
+    expect(planOptions(null)[0]).toMatchObject({ yearlyPriceMinor: null, billingInterval: "year" });
     expect(planOptions("CAD", "NOVA").map((o) => o.available)).toEqual([false, true, false]);
     expect(planOptions("CAD", "LUMINA").map((o) => o.available)).toEqual([false, false, true]);
     setPaidPlansEnabledForTests(true);
@@ -440,6 +444,8 @@ describe("P.4 data rules", () => {
     ]);
     expect(res.body.plans[2].monthlyPriceMinor).toEqual({ CAD: 7900, AUD: 7900, USD: 6500 });
     expect(res.body.plans[1].monthlyPriceMinor).toEqual({ CAD: 4900, AUD: 4900, USD: 3900 });
+    expect(res.body.plans[1].yearlyPriceMinor).toEqual({ CAD: 58800, AUD: 58800, USD: 46800 });
+    expect(res.body.plans.map((p: { billingInterval: string }) => p.billingInterval)).toEqual(["year", "year", "year"]);
   });
 });
 
