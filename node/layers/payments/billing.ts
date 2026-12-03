@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { WEBAPP_URL } from "../../config";
-import { PLAN_BILLING_INTERVAL, PLANS, planFromLookupKey, planPriceLookupKey, StorePlan } from "../core/plans";
+import { isStorePlan, PLAN_BILLING_INTERVAL, PLANS, planFromLookupKey, planPriceLookupKey, StorePlan } from "../core/plans";
 import { SubscriptionSnapshot } from "../core/billing";
 import { getBillingCustomerId, saveBillingCustomerId } from "../aws/dynamodb/dynamo-entities/billing";
 import { getStripe } from "./stripe";
@@ -166,17 +166,30 @@ export function pendingPlanChange(
     .filter((p) => p.start_date >= from && (!schedule.current_phase || p.start_date > schedule.current_phase.start_date))
     .sort((a, b) => a.start_date - b.start_date)[0];
   if (!next) return undefined;
-  const plan = next.items
-    .map((i) => (typeof i.price === "string" || i.price.deleted ? null : planFromLookupKey(i.price.lookup_key)?.plan))
-    .find(Boolean);
+  const plan = next.items.map((i) => planOfPrice(i.price as Stripe.Price | string)).find(Boolean);
   return plan && plan !== currentPlan ? { plan, at: next.start_date * 1000 } : undefined;
+}
+
+/*
+ * Which plan a Stripe price is for: its lookup key (`ceseelia_spark_cad`), or, for a price that
+ * gave its key to a newer one (Stage U: the monthly prices replaced by yearly ones), the
+ * `ceseelia_plan` metadata setup-billing-prices.mjs puts on every price it creates. Without the
+ * fallback, a subscription still on a replaced price would stop counting as ours and its end
+ * would never close the store.
+ */
+export function planOfPrice(price: Stripe.Price | string | null | undefined): StorePlan | null {
+  if (!price || typeof price === "string" || (price as { deleted?: boolean }).deleted) return null;
+  const byKey = planFromLookupKey(price.lookup_key)?.plan;
+  if (byKey) return byKey;
+  const tagged = price.metadata?.ceseelia_plan;
+  return isStorePlan(tagged) ? tagged : null;
 }
 
 export function toSnapshot(sub: Stripe.Subscription): SubscriptionSnapshot {
   const items = sub.items?.data ?? [];
-  // One item per subscription (one plan); the plan comes from our price's lookup key, which
-  // also follows plan changes made in the portal (metadata doesn't).
-  const plan = items.map((i) => planFromLookupKey(i.price?.lookup_key)?.plan).find(Boolean) ?? null;
+  // One item per subscription (one plan); the plan comes from our price (planOfPrice), which
+  // also follows plan changes made in the portal (the subscription's metadata doesn't).
+  const plan = items.map((i) => planOfPrice(i.price)).find(Boolean) ?? null;
   const periodEnds = items.map((i) => i.current_period_end).filter((n): n is number => typeof n === "number");
   const md = sub.metadata ?? {};
   const pending = pendingPlanChange(sub.schedule, plan);

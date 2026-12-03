@@ -72,7 +72,7 @@ import {
   planEffect,
   SubscriptionSnapshot,
 } from "../layers/core/billing";
-import { pendingPlanChange, resetBillingPriceCache, resolvePlanPrice, toSnapshot } from "../layers/payments/billing";
+import { pendingPlanChange, planOfPrice, resetBillingPriceCache, resolvePlanPrice, toSnapshot } from "../layers/payments/billing";
 import { subscriptionIdOf } from "../layers/payments/billing-webhook";
 import { sweepExpiredGrace, syncSubscription } from "../layers/payments/subscription-sync";
 import { createApp } from "../app";
@@ -308,6 +308,18 @@ describe("subscription rules (P.5)", () => {
       cancelAtPeriodEnd: true,
       metadata: { storeId: STORE, userId: USER },
     });
+  });
+
+  it("still knows the plan of a price that gave its lookup key to a newer one (Stage U)", () => {
+    const replaced = (price: Record<string, unknown>) =>
+      toSnapshot(stripeSub({ status: "canceled", items: { data: [{ price, current_period_end: NOW / 1000 }] } }) as never).plan;
+    expect(replaced({ lookup_key: null, metadata: { ceseelia_plan: "NOVA" } })).toBe("NOVA");
+    // The key wins over the tag; a price with neither, or a bad tag, isn't ours.
+    expect(replaced({ lookup_key: "ceseelia_lumina_cad", metadata: { ceseelia_plan: "NOVA" } })).toBe("LUMINA");
+    expect(replaced({ lookup_key: null, metadata: {} })).toBeNull();
+    expect(replaced({ lookup_key: null, metadata: { ceseelia_plan: "FREE" } })).toBeNull();
+    expect(planOfPrice("price_123" as never)).toBeNull();
+    expect(planOfPrice({ deleted: true } as never)).toBeNull();
   });
 
   it("only charges a price that matches PLANS exactly", async () => {
