@@ -267,10 +267,10 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       Meta Pixel IDs; Claude adds them (`GTAG_ID`, `META_PIXEL_ID` in the site's
       `assets/js/site.js`, CodeCommit `ceseelia-v1`). _Done 2026-12-06: GA4 + Meta Pixel, only after Accept in
       the site's cookie banner; Privacy Policy updated and merchants emailed._
-- [~] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
+- [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Overview › Where sign-ups come
-      from. Privacy Policy line added. On dev; prod (backend first, then webapp) once the owner
-      approves the policy line.
+      from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
+      policy line)._
 - [ ] Z4. **Lint warnings (Claude, 9.7):** clear the remaining legacy warnings in both repos.
 - [ ] Z5. **Link-before-verify fix (Claude, 1.1c):** must land before any social sign-in
       ("Sign in with Google") is added.
