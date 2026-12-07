@@ -21,7 +21,7 @@ work; add a dated line after every change or results check. Site setup and deplo
 
 ## Results
 Sign-ups, stores and paying come from Admin › Overview (real numbers, no cookies needed). Meta and
-GA4 sign-up numbers are too low: they only see visitors who accept cookies.
+GA4 miss some visitors (opt-outs, ad blockers, and outside the US/Canada anyone who doesn't accept).
 
 | Checked | Campaign | Spent | Landing page views | Cost per view | Link CTR | Sign-ups | Stores | Paying |
 |---|---|---|---|---|---|---|---|---|
@@ -67,6 +67,11 @@ GA4 sign-up numbers are too low: they only see visitors who accept cookies.
 - **Claims:** tax is "calculated", never "done for you" (merchants register and file). No income
   promises. Demo numbers are labelled as demo.
 
+- **Tracking on by default** (owner, 2026-12-07) in the US and Canada outside Quebec, with a notice and
+  Opt out. Accept first in Quebec, the EU, the UK and everywhere else, or if the location is
+  unknown. Details: the site's readme. Not reviewed by a lawyer; California is the main risk (pixel
+  lawsuits) if US ads start.
+
 ## Link tags
 Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_campaign` each.
 
@@ -92,3 +97,5 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
   page, Facebook link in the footer.
 - **2026-12-07:** campaign 1 published (in review); Facebook page cover, description and three
   posts made.
+- **2026-12-07:** tracking on by default in the US and Canada outside Quebec; Privacy Policy updated in
+  prod first. The owner is telling the current merchants personally.
