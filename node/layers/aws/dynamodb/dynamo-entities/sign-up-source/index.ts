@@ -1,0 +1,36 @@
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DeleteCommand, DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { appConstants } from "../../../../../constants";
+import { DB_TABLE_NAME } from "../../../../../config";
+import { SignUpSource, SignUpSourceRow } from "../../../../core/sign-up-source";
+import { queryAllInPartition } from "../../dynamo-query";
+
+/* V.1: APP_SIGN_UP / USER#<userId> = where that account came from. Written once, deleted with the account. */
+const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: appConstants.DEFAULT_REGION }));
+const APP = "APP_SIGN_UP";
+const key = (userId: string) => ({ pk: APP, sk: `${appConstants.DYNAMO_ENTITY_USER}#${userId}` });
+
+/** False when this account already has a source (the first one is kept). */
+export async function saveSignUpSource(userId: string, source: SignUpSource, now: number): Promise<boolean> {
+  try {
+    await client.send(
+      new PutCommand({
+        TableName: DB_TABLE_NAME,
+        Item: { ...source, ...key(userId), userId, savedAt: now },
+        ConditionExpression: "attribute_not_exists(pk)",
+      })
+    );
+    return true;
+  } catch (e) {
+    if ((e as { name?: string })?.name === "ConditionalCheckFailedException") return false;
+    throw e;
+  }
+}
+
+export async function listSignUpSources(): Promise<SignUpSourceRow[]> {
+  return (await queryAllInPartition(APP)) as SignUpSourceRow[];
+}
+
+export async function deleteSignUpSource(userId: string): Promise<void> {
+  await client.send(new DeleteCommand({ TableName: DB_TABLE_NAME, Key: key(userId) }));
+}

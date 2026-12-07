@@ -17,6 +17,7 @@ import {
   userStoreIds,
 } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
 import { deleteUserTickets } from "../../../../layers/aws/dynamodb/dynamo-entities/support-ticket";
+import { deleteSignUpSource } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
 import { sendUserLookupError } from "../user-errors";
 
 /*
@@ -26,7 +27,8 @@ import { sendUserLookupError } from "../user-errors";
  *   1. refuses an admin account (403 ADMIN_ACCOUNT: removed by hand in Cognito, so the console
  *      can never lose its last admin by a click), and anyone who is the only member of a store
  *      (409 ONLY_MEMBER: the store would be left with nobody; they ask support to close it);
- *   2. leaves their store (other members keep it), deletes their support tickets and messages;
+ *   2. leaves their store (other members keep it), deletes their support tickets and messages,
+ *      and where their sign-up came from (V.1);
  *   3. deletes their Cognito logins (every sign-in method);
  *   4. deletes every USER# row last.
  * Logins go before the rows so a failure part way can be retried: the rows still say which
@@ -90,6 +92,7 @@ async function executeRouteCore(_req: Request, res: Response): Promise<void> {
       }
     }
     const tickets = await deleteUserTickets(userId);
+    await deleteSignUpSource(userId);
     await deleteUser(logins);
     const rows = await deleteUserRows(userId);
     log.info({ userId, stores: storeIds.length, tickets, rows, logins: logins.length }, "Account deleted");

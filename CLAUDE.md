@@ -165,6 +165,7 @@ export default function registerRoute(router: Router): void {
   | Hidden item (admin queue, L.2) | `APP_ITEM_REVIEW` | `STORE#<storeId>#ITEM#<itemId>` (`storeName`, `itemName`, `imageUri`, `reasons`, `flaggedAt`; with the item's `storeItemReview` FLAGGED) |
   | Order alert (L.5) | `STORE#<storeId>` | `ORDER_ALERT#<at, 13 digits>#<orderId>` (`orderCode`, `totalMinor`, `currency`, `orderType`, `paidAt`, `ttl` a week; written when first paid, read by `GET /store/orders/new`) |
   | Push subscription (L.5) | `USER#<userId>` | `PUSH#<sha256(endpoint), 32 hex>` (`endpoint`, `p256dh`, `auth`, `createdAt`; ≤ 10 per user) |
+  | Sign-up source (V.1) | `APP_SIGN_UP` | `USER#<userId>` (campaign names `source`, `medium`, `campaign`, `term`, `content`, `ref`; `savedAt`; written once by a new account, deleted with it; never ad click ids) |
   | Customer (L.7) | `STORE#<storeId>` | `CUSTOMER#<sha256(email), 32 hex>` (`email`, `name`, `phone`, `orders`, `spent_<CUR>` net of refunds, `firstOrderAt`, `lastOrderAt`, `lastOrderId`, `lastOrderCode`) |
   | Customer's order marker (L.7) | `STORE#<storeId>` | `CUSTOMER_ORDER#<orderId>` (`customerId`, `currency`, `refundedMinor`: what's been counted; only `recordCustomerOrder` writes both) |
   | Review (L.7) | `STORE#<storeId>` | `REVIEW#<createdAt, 13>#<orderId>` (`rating`, `comment`, `authorName`, `items`, `status` PUBLISHED/REMOVED, `reply`, `report`), `REVIEW_FOR#<orderId>` (`reviewSk`, one per order), `REVIEW_STATS` (`count`, `sum`, `r1`–`r5`) |
@@ -228,6 +229,7 @@ export default function registerRoute(router: Router): void {
 | Admin | `DELETE /admin/remove-store-member/:storeId/:userId`, `DELETE /admin/cancel-store-invite/:storeId/:email` | ✅ 404 `NOT_A_MEMBER` / `NOT_INVITED` |
 | User | `GET /user/get-my-profile[/:locale]` | ✅ profile + `stores` (memberships); creates missing user rows from the user pool; 404 `PROFILE_NOT_FOUND`, 403 `ACCOUNT_DEACTIVATED` |
 | User | `PUT /user/update-profile` `{userFirstName, userLastName}` (trimmed, 1–50 chars), `PUT /user/update-fcm-token` | ✅ |
+| User | `POST /user/sign-up-source` | ✅ V.1: which campaign a new account (≤ 7 days) came from, once; shown in Admin › Overview (`signUpSources` in `get-overview-data`) |
 | User | `DELETE /user/delete-user` `{ confirm: "DELETE" }` | ✅ L.9: not admins, not the only member of a store; memberships, tickets, Cognito logins, then USER# rows; 3 an hour |
 | Merchant | `POST /merchant/create-store` `{storeName, storeSlug}` (any signed-in user, P.3) | ✅ draft with no plan (`NONE`) + the caller as ADMIN in one transaction; 404 `PROFILE_NOT_FOUND`, 403 `ACCOUNT_DEACTIVATED`, 409 `SLUG_TAKEN` / `ALREADY_IN_A_STORE` (one store per account, any role, P.11; replaced the 5-draft cap), 5/account/hour → 429 |
 | Category order | `POST /store/category/reorder` `{storeId, categoryIds}` (store members) | ✅ every category once, in the new order → `storeCategoryOrder` 0…n-1; 409 `CATEGORIES_CHANGED` if the list doesn't match. The old `storeCategoriyPriority` is no longer written (accepted from old clients) |

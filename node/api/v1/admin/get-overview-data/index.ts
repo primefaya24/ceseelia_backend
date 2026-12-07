@@ -13,11 +13,13 @@ import { listStoreMemberIds } from "../../../../layers/aws/dynamodb/dynamo-entit
 import { listItemReviewQueue } from "../../../../layers/aws/dynamodb/dynamo-entities/item-review";
 import { listReviewReports } from "../../../../layers/aws/dynamodb/dynamo-entities/review";
 import { countOpenTickets } from "../../../../layers/aws/dynamodb/dynamo-entities/support-ticket";
+import { listSignUpSources } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
+import { computeSignUpSources } from "../../../../layers/core/sign-up-source";
 import { log } from "../../../../layers/core/logger";
 
 /*
  * GET /admin/get-overview-data?tz=<IANA>&days=7|30|90  (admins; L.8 / 8.1; `days` and the
- * recent orders added with the overview redesign, 2026-11-22) → { stats, allStores }
+ * recent orders added with the overview redesign, 2026-11-22) → { stats, allStores, signUpSources (V.1) }
  * `stats` (`layers/core/admin-stats`): stores by status, merchants (people in at least one store),
  * plans, past-due subscriptions, the last 30 days against the 30 before (paid orders, sales,
  * commission), a day-by-day chart, the top 5 stores, and the admin to-do counts. Reads each
@@ -47,22 +49,25 @@ async function build(tz: string, rangeDays: number): Promise<AdminOverviewData> 
   const now = Date.now();
   const allStores: StoreOverview[] = await getAllStores();
   const ids = allStores.map((s) => String(s.storeId));
-  const [summaries, storeReviews, itemReviews, reviewReports, openTickets] = await Promise.all([
+  const [summaries, storeReviews, itemReviews, reviewReports, openTickets, signUps] = await Promise.all([
     getStoreSummaries(ids),
     listReviewQueue(),
     listItemReviewQueue(),
     listReviewReports(),
     countOpenTickets(),
+    listSignUpSources(),
   ]);
   const from = adminStatsWindowStart(now, tz, rangeDays);
   let partial = false;
   const members = new Set<string>();
+  const paying = new Set<string>();
   const inputs: AdminStoreInput[] = await mapLimit(allStores, 8, async (s) => {
     const id = String(s.storeId);
     const [read, memberIds] = await Promise.all([listStatsOrders(id, from), listStoreMemberIds(id)]);
     if (read.partial) partial = true;
     memberIds.forEach((m) => members.add(m));
     const sum = summaries[id];
+    if (sum?.subscription?.status === "active") memberIds.forEach((m) => paying.add(m));
     return {
       storeId: id,
       storeName: String(s.storeName ?? ""),
@@ -84,7 +89,7 @@ async function build(tz: string, rangeDays: number): Promise<AdminOverviewData> 
     tz,
     rangeDays
   );
-  return { stats, allStores };
+  return { stats, allStores, signUpSources: computeSignUpSources(signUps, members, paying) };
 }
 
 async function executeRouteCore(req: Request, res: Response): Promise<void> {

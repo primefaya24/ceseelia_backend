@@ -20,6 +20,12 @@ vi.mock("../layers/aws/dynamodb/dynamo-entities/support-ticket", async (importOr
   deleteUserTickets: vi.fn(async () => 1),
 }));
 
+vi.mock("../layers/aws/dynamodb/dynamo-entities/sign-up-source", () => ({
+  saveSignUpSource: vi.fn(async () => true),
+  deleteSignUpSource: vi.fn(async () => undefined),
+  listSignUpSources: vi.fn(async () => []),
+}));
+
 vi.mock("../layers/aws/dynamodb/dynamo-entities/membership", () => ({
   listUserStores: vi.fn(async () => []),
   claimStoreInvites: vi.fn(async () => []),
@@ -33,6 +39,7 @@ import { deleteUser, verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { deleteUserRows, updateUserLocale, updateUserProfile } from "../layers/aws/dynamodb/dynamo-entities/user";
 import { listStoreMemberIds, removeStoreMember, userStoreIds } from "../layers/aws/dynamodb/dynamo-entities/membership";
 import { deleteUserTickets } from "../layers/aws/dynamodb/dynamo-entities/support-ticket";
+import { deleteSignUpSource } from "../layers/aws/dynamodb/dynamo-entities/sign-up-source";
 import { deleteAccountLimit } from "../api/v1/user/delete-user";
 import { createApp } from "../app";
 
@@ -117,6 +124,7 @@ describe("delete-user (L.9)", () => {
     expect(res.body).toEqual({ deleted: true });
     expect(removeStoreMember).toHaveBeenCalledWith("S1", "USER1");
     expect(order).toEqual(["member", "tickets", "cognito", "rows"]);
+    expect(deleteSignUpSource).toHaveBeenCalledWith("USER1");
   });
 
   it("a failed login delete keeps the rows, so the user can try again", async () => {

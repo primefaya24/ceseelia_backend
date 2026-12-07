@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import request from "supertest";
+import { mockClient } from "aws-sdk-client-mock";
+import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+
+vi.mock("../layers/aws/cognito", () => ({ verifyCognitoAccessToken: vi.fn() }));
+vi.mock("../layers/aws/dynamodb/dynamo-entities/user", async (orig) => ({
+  ...(await orig<object>()),
+  fetchUserUUID: vi.fn(async () => "USER1"),
+  getMyProfile: vi.fn(),
+}));
+
+import { verifyCognitoAccessToken } from "../layers/aws/cognito";
+import { getMyProfile } from "../layers/aws/dynamodb/dynamo-entities/user";
+import { cleanSignUpSource, computeSignUpSources } from "../layers/core/sign-up-source";
+import { createApp } from "../app";
+
+const ddb = mockClient(DynamoDBDocumentClient);
+const app = createApp();
+const post = (body: object) =>
+  request(app).post("/api/v1/user/sign-up-source").set("Host", "localhost").set("Authorization", "Bearer good").send(body);
+const age = (ms: number) => vi.mocked(getMyProfile).mockResolvedValue({ info: { userCreatedAt: Date.now() - ms } });
+
+beforeEach(() => {
+  ddb.reset();
+  ddb.on(PutCommand).resolves({});
+  vi.mocked(verifyCognitoAccessToken).mockResolvedValue({ sub: "cognito-1", "cognito:groups": [] });
+  age(60_000);
+});
+
+describe("sign-up source (V.1)", () => {
+  it("keeps known fields only: no click ids, no keys from the body", () => {
+    expect(cleanSignUpSource({ source: " Facebook\n", campaign: "x".repeat(300), gclid: "G1", pk: "EVIL", ref: "  ", term: 3 })).toEqual({
+      source: "facebook",
+      campaign: "x".repeat(100),
+    });
+  });
+
+  it("saves once for a new account", async () => {
+    expect((await post({ source: "google", gclid: "G1", userId: "OTHER" })).body).toEqual({ saved: true });
+    const input = ddb.commandCalls(PutCommand)[0].args[0].input;
+    expect(input.Item).toEqual({ pk: "APP_SIGN_UP", sk: "USER#USER1", userId: "USER1", source: "google", savedAt: expect.any(Number) });
+    expect(input.ConditionExpression).toBe("attribute_not_exists(pk)");
+    ddb.on(PutCommand).rejects(Object.assign(new Error("x"), { name: "ConditionalCheckFailedException" }));
+    expect((await post({ source: "other" })).body).toEqual({ saved: false });
+  });
+
+  it("an empty body counts as no campaign; an old account and bad types write nothing", async () => {
+    expect((await post({})).body).toEqual({ saved: true });
+    ddb.resetHistory();
+    age(8 * 24 * 3600_000);
+    expect((await post({ source: "google" })).body).toEqual({ saved: false });
+    expect((await post({ source: 5 })).status).toBe(400);
+    expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
+  });
+
+  it("counts sign-ups, stores and paying people per source and campaign", () => {
+    const rows = [
+      { userId: "A", source: "google", campaign: "launch" },
+      { userId: "B", source: "google", campaign: "launch" },
+      { userId: "C" },
+      { userId: "D" },
+      { userId: "E" },
+      { userId: "F", ref: "friend" },
+    ];
+    expect(computeSignUpSources(rows, new Set(["A", "B", "C"]), new Set(["A"]))).toEqual([
+      { source: "google", campaign: "launch", signUps: 2, withStore: 2, paying: 1 },
+      { source: "", campaign: "", signUps: 3, withStore: 1, paying: 0 },
+      { source: "friend", campaign: "", signUps: 1, withStore: 0, paying: 0 },
+    ]);
+  });
+});
