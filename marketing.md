@@ -5,10 +5,9 @@ work; add a dated line after every change or results check. Site setup and deplo
 `~/Documents/CodeCommit/ceseelia-v1` (not a git repo).
 
 ## Next steps
-- [ ] M1. **Phone sign-up test (owner, before the ad starts 2026-12-07 23:59):** open the Calgary ad
-      link inside Messenger, sign up, leave for the email code, come back, finish. Then check that
-      `facebook / calgary` shows in Admin › Overview and delete the test account. If it fails:
-      campaign off, fix the sign-up. _Not confirmed yet; no full sign-up tested since V.1._
+- [x] M1. **Phone sign-up test (owner):** _passed 2026-12-06 23:51: the test account was saved as
+      `facebook / paid / calgary`. Another test account that night (23:35) was saved with no campaign;
+      how it was opened isn't known. Test accounts still to delete (owner), or they count in the results._
 - [ ] M2. **Ad approved? (owner):** published 2026-12-07, in review.
 - [ ] M3. **Facebook page (owner):** cover, description, website link, button; post 1 on Dec 7
       (pin it), post 2 on Dec 8, post 3 on Dec 9.
