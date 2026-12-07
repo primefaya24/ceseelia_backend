@@ -272,7 +272,7 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
       policy line)._
 - [~] Z3c. **Ads and Facebook page (owner + Claude, ongoing):** the first ad (Calgary, 2026-12-07 to
-      12-21, C$210) is in review. Settings, results, decisions and next steps are in
+      12-21, ≈ C$225) is approved and scheduled. Settings, results, decisions and next steps are in
       `marketing.md`; keep them there, not here.
 - [ ] Z4. **Lint warnings (Claude, 9.7):** clear the remaining legacy warnings in both repos.
 - [ ] Z5. **Link-before-verify fix (Claude, 1.1c):** must land before any social sign-in

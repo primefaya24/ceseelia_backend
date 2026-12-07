@@ -8,7 +8,7 @@ work; add a dated line after every change or results check. Site setup and deplo
 - [x] M1. **Phone sign-up test (owner):** _passed 2026-12-06 23:51: the test account was saved as
       `facebook / paid / calgary`. Another test account that night (23:35) was saved with no campaign;
       how it was opened isn't known. Test accounts still to delete (owner), or they count in the results._
-- [ ] M2. **Ad approved? (owner):** published 2026-12-07, in review.
+- [x] M2. **Ad approved:** _passed review 2026-12-07 (status Scheduled); start time then moved up._
 - [ ] M3. **Facebook page (owner):** cover, description, website link, button; post 1 on Dec 7
       (pin it), post 2 on Dec 8, post 3 on Dec 9.
 - [ ] M4. **First results check (owner sends a screenshot, Dec 10 or 11).** No edits before then.
@@ -37,7 +37,9 @@ GA4 miss some visitors (opt-outs, ad blockers, and outside the US/Canada anyone 
 ### 1. Calgary, 2026-12-07 to 12-21
 - **Names:** campaign `Ceseelia - Calgary - Dec 2026`, ad set `Calgary 25km - makers`, ad
   `DMs arent a checkout`.
-- **Budget:** C$15 a day (ad set budget), Dec 7 23:59 to Dec 21 23:59 MST = C$210, plus any GST.
+- **Budget:** C$15 a day (ad set budget), from Dec 7 07:00 MST (moved up from 23:59 by the owner).
+  Ends Dec 21: 23:59 MST when last seen (≈ C$225), or 07:00 if the owner changed it (C$210). Plus any
+  GST. Meta's MST is an hour behind the owner's clock.
 - **Goal:** Traffic → Website → landing page views, highest volume.
 - **Audience:** Calgary + 25 **miles**, ages 22–55, all genders; interests Etsy, Handicraft, Small
   business. Estimated 687,000–808,000 people.
@@ -98,3 +100,4 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
   posts made.
 - **2026-12-07:** tracking on by default in the US and Canada outside Quebec; Privacy Policy updated in
   prod first. The owner is telling the current merchants personally.
+- **2026-12-07:** campaign 1 approved; start moved to 07:00 MST the same day.
