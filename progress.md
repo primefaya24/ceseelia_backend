@@ -263,9 +263,10 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
 - [ ] Z2. **Merchant onboarding guide (Claude):** a one-page guide to send new merchants: sign
       up, create the store, add items, connect Stripe (what Stripe asks: ID, bank, business
       details), Go Live, share the link.
-- [ ] Z3. **Ad tracking on ceseelia.com (owner → Claude):** the owner sends the Google tag and
+- [x] Z3. **Ad tracking on ceseelia.com (owner → Claude):** the owner sends the Google tag and
       Meta Pixel IDs; Claude adds them (`GTAG_ID`, `META_PIXEL_ID` in the site's
-      `assets/js/site.js`, CodeCommit `ceseelia-v1`).
+      `assets/js/site.js`, CodeCommit `ceseelia-v1`). _Done 2026-12-06: GA4 + Meta Pixel, only after Accept in
+      the site's cookie banner; Privacy Policy updated and merchants emailed._
 - [ ] Z4. **Lint warnings (Claude, 9.7):** clear the remaining legacy warnings in both repos.
 - [ ] Z5. **Link-before-verify fix (Claude, 1.1c):** must land before any social sign-in
       ("Sign in with Google") is added.
