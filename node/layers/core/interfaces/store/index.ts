@@ -2,6 +2,7 @@
  * Merchant Join Requests
  */
 
+import { StoreOrderTracking, TrackingView, trackingView } from "../../tracking";
 import { CanadaTaxSettings, isCanadaTaxSettings } from "../../tax/canada";
 import { CurrencyRounding, isCurrencyRounding } from "../../fx";
 import {
@@ -1411,6 +1412,8 @@ export interface StoreOrder {
   storeOrderRefunds?: StoreOrderRefund[];
   /** 6.4b: refunds Stripe couldn't make (failed or canceled), any origin; they don't count. */
   storeOrderFailedRefunds?: StoreOrderFailedRefund[];
+  /** W.3: a shipped delivery's parcel tracking, if the merchant gave it. */
+  storeOrderTracking?: StoreOrderTracking;
 }
 
 export interface StoreOrderFailedRefund {
@@ -1463,7 +1466,10 @@ export function nextOrderStatuses(status: StoreOrderStatus, type: StoreOrderType
 }
 
 /* An order as the store sees it (6.1 / 6.2): everything but the shopper's status-token hash. */
-export type MerchantOrderView = Omit<StoreOrder, "storeOrderStatusTokenHash" | "storeOrderLinkTokenHashes">;
+export type MerchantOrderView = Omit<StoreOrder, "storeOrderStatusTokenHash" | "storeOrderLinkTokenHashes"> & {
+  /** W.3: `storeOrderTracking` with the carrier's name and link. */
+  trackingView?: TrackingView;
+};
 
 /* One row of the store's order list (6.1). */
 export interface MerchantOrderSummary {
@@ -1486,7 +1492,8 @@ export interface MerchantOrderSummary {
 
 export function merchantOrderView(o: StoreOrder): MerchantOrderView {
   const { storeOrderStatusTokenHash: _hash, storeOrderLinkTokenHashes: _links, ...rest } = o;
-  return rest;
+  const tracking = trackingView(o.storeOrderTracking);
+  return tracking ? { ...rest, trackingView: tracking } : rest;
 }
 
 export function merchantOrderSummary(o: StoreOrder): MerchantOrderSummary {

@@ -6,6 +6,7 @@ import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cac
 import { createRateLimiter } from "../../../../layers/core/http/rate-limit";
 import { getClientIp, isUlid } from "../../../../layers/core/utils";
 import { StoreOrder } from "../../../../layers/core/interfaces/store";
+import { trackingView } from "../../../../layers/core/tracking";
 import { getOrderById, hashStatusToken } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { getStoreOverviewRow } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
 import { log } from "../../../../layers/core/logger";
@@ -65,6 +66,8 @@ export function shopperOrderView(o: StoreOrder, store: { storeName: string; stor
     refundedMinor: o.storeOrderRefundedMinor ?? 0,
     createdAt: o.storeOrderCreatedAt,
     paidAt: o.storeOrderPaidAt ?? null,
+    // W.3: { carrierName, number, url } once the store has given it.
+    tracking: trackingView(o.storeOrderTracking),
   };
 }
 

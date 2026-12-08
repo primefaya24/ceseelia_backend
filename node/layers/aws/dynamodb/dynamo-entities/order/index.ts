@@ -31,6 +31,7 @@ import {
   StoreOrderStatus,
   STORE_ORDER_STATUSES,
 } from "../../../../core/interfaces/store";
+import { StoreOrderTracking } from "../../../../core/tracking";
 import { findVariant, hasVariants } from "../../../../core/variants";
 import { OrderRefundState } from "../../../../core/refunds";
 import { dynamGetManyItems } from "../../dynamo-batch-ops";
@@ -599,22 +600,30 @@ export async function updateOrderStatus(
   from: StoreOrderStatus,
   to: StoreOrderStatus,
   by: string,
-  now = Date.now()
+  now = Date.now(),
+  /** W.3: saved with the step to SHIPPED. */
+  tracking?: StoreOrderTracking
 ): Promise<boolean> {
   try {
     await dynamoDbDocumentClient.send(
       new UpdateCommand({
         TableName: TABLE,
         Key: keyOf(order),
-        UpdateExpression: "SET #st = :to, #upd = :now, #hist = list_append(if_not_exists(#hist, :empty), :entry)",
+        UpdateExpression: `SET #st = :to, #upd = :now, #hist = list_append(if_not_exists(#hist, :empty), :entry)${tracking ? ", #trk = :trk" : ""}`,
         ConditionExpression: "attribute_exists(pk) AND #st = :from",
-        ExpressionAttributeNames: { "#st": "storeOrderStatus", "#upd": "storeOrderUpdatedAt", "#hist": "storeOrderStatusHistory" },
+        ExpressionAttributeNames: {
+          "#st": "storeOrderStatus",
+          "#upd": "storeOrderUpdatedAt",
+          "#hist": "storeOrderStatusHistory",
+          ...(tracking ? { "#trk": "storeOrderTracking" } : {}),
+        },
         ExpressionAttributeValues: {
           ":to": to,
           ":from": from,
           ":now": now,
           ":empty": [],
           ":entry": [{ status: to, at: now, by }],
+          ...(tracking ? { ":trk": tracking } : {}),
         },
       })
     );
@@ -623,6 +632,34 @@ export async function updateOrderStatus(
         log.error({ err: e, orderId: order.storeOrderId }, "In updateOrderStatus: completed counter")
       );
     }
+    return true;
+  } catch (e) {
+    if ((e as { name?: string })?.name === "ConditionalCheckFailedException") return false;
+    throw e;
+  }
+}
+
+/*
+ * W.3: set (or with null, remove) the tracking of an order that is Shipped or Completed right now.
+ * False if it isn't. Touches nothing else but the updated time.
+ */
+export async function updateOrderTracking(order: StoreOrder, tracking: StoreOrderTracking | null, now = Date.now()): Promise<boolean> {
+  try {
+    await dynamoDbDocumentClient.send(
+      new UpdateCommand({
+        TableName: TABLE,
+        Key: keyOf(order),
+        UpdateExpression: tracking ? "SET #upd = :now, #trk = :trk" : "SET #upd = :now REMOVE #trk",
+        ConditionExpression: "attribute_exists(pk) AND #st IN (:shipped, :completed)",
+        ExpressionAttributeNames: { "#st": "storeOrderStatus", "#upd": "storeOrderUpdatedAt", "#trk": "storeOrderTracking" },
+        ExpressionAttributeValues: {
+          ":now": now,
+          ":shipped": "SHIPPED",
+          ":completed": "COMPLETED",
+          ...(tracking ? { ":trk": tracking } : {}),
+        },
+      })
+    );
     return true;
   } catch (e) {
     if ((e as { name?: string })?.name === "ConditionalCheckFailedException") return false;

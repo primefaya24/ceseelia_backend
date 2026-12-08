@@ -273,6 +273,12 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
 - [x] W.2 **Records kept for tax and KYC (owner, 2026-12-08):** a store with paid orders can't be
       deleted (suspend it); its creator and admins stay on record after they leave or delete their
       account (Admin › Stores › Members › Past owners). Privacy Policy section 6 says so.
+- [~] W.3 **Parcel tracking (owner, 2026-12-08):** "Mark shipped" asks for an optional carrier and
+      tracking number (Canada Post, Purolator, UPS, FedEx, DHL, USPS, Australia Post, or another
+      courier by name, no link); in the "on its way" email and on the shopper's order page. Add, fix
+      or remove it later from the order (no new email). BE `layers/core/tracking`,
+      `PUT /store/orders/update-tracking`. _On dev; waiting for the owner's QA (try each carrier's
+      link with a real number) before prod._
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2292,6 +2298,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | W.3 parcel tracking on shipped deliveries, built and tested on dev; not in prod yet. |
 | 2026-12-08 | "Where sign-ups come from" moved from Admin › Overview to Admin › Users (owner). |
 | 2026-12-08 | W.1 Admin › Users and W.2 record keeping built and tested; owner approved dev and prod. The prod server role gets `cognito-idp:ListUsers` and `ListUsersInGroup`. |
 | 2026-12-02 | Stage U: U.4c done (owner set Stripe's upcoming renewal events to 30 days, live and test). Go Live plan cards say "Your own domain" (custom domains are live), not "coming soon". |

@@ -41,6 +41,9 @@ export const MAX_LENGTH = {
   city: 60,
   region: 60,
   orderNote: 500,
+  // W.3: parcel tracking on a shipped delivery
+  trackingNumber: 40,
+  trackingCarrierName: 40,
 } as const;
 
 /*

@@ -66,6 +66,7 @@ const MEMBER_ROUTES: Array<[Method, string, object | undefined]> = [
   ["post", "/store/reviews/report", { storeId: STORE, orderId: STORE, reason: "SPAM" }],
   ["get", `/store/orders/get/${STORE}/${ID}`, undefined],
   ["put", "/store/orders/update-status", { storeId: STORE }],
+  ["put", "/store/orders/update-tracking", { storeId: STORE }],
   // L.10 messages
   ["get", `/store/messages/list/${STORE}`, undefined],
   ["get", `/store/messages/unread/${STORE}`, undefined],

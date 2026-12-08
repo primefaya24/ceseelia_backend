@@ -8,13 +8,15 @@ import {
   STORE_ORDER_STATUSES,
   StoreOrderStatus,
 } from "../../../../../layers/core/interfaces/store";
+import { cleanTracking } from "../../../../../layers/core/tracking";
 import { getOrderById, updateOrderStatus } from "../../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { notifyOrderStatus } from "../../../../../layers/notifications/order-emails";
 import { log } from "../../../../../layers/core/logger";
 
 /*
  * PUT /store/orders/update-status (store members, progress.md 6.3)
- * Body { storeId, orderId, status, fromStatus } → 200 MerchantOrderView (updated)
+ * Body { storeId, orderId, status, fromStatus, tracking? } → 200 MerchantOrderView (updated)
+ * `tracking` { carrier, carrierName?, number } (W.3) only with status SHIPPED; it goes in the email.
  *
  * Forward only (`nextOrderStatuses`): Paid → Preparing → Ready → Shipped (deliveries) →
  * Completed, steps may be skipped. `fromStatus` is the status the merchant was looking at; the
@@ -47,8 +49,11 @@ function pureRequestParams(req: Request): boolean {
 
 function validRequestParams(req: Request): boolean {
   const b = req.body;
-  return isUlid(b.storeId) && isUlid(b.orderId) && isStatus(b.status) && isStatus(b.fromStatus);
+  return isUlid(b.storeId) && isUlid(b.orderId) && isStatus(b.status) && isStatus(b.fromStatus) && validTracking(b);
 }
+
+const validTracking = (b: { status: string; tracking?: unknown }) =>
+  b.tracking === undefined || (b.status === "SHIPPED" && cleanTracking(b.tracking) !== null);
 
 const notFound = (res: Response) =>
   res.status(appConstants.HTTP_STATUS_CODE_NOT_FOUND).send({ code: "ORDER_NOT_FOUND", message: "Order not found" });
@@ -82,7 +87,9 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     const auth = getAuth(res);
     const by = auth.isAdmin ? "ADMIN" : (auth.userId ?? auth.cognitoId);
     const now = Date.now();
-    if (!(await updateOrderStatus(order, from, to, by, now))) {
+    const input = cleanTracking(req.body.tracking);
+    const tracking = input ? { ...input, at: now, by } : undefined;
+    if (!(await updateOrderStatus(order, from, to, by, now, tracking))) {
       const current = await getOrderById(orderId);
       if (!current) {
         notFound(res);
@@ -100,6 +107,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       storeOrderStatus: to,
       storeOrderUpdatedAt: now,
       storeOrderStatusHistory: [...(order.storeOrderStatusHistory ?? []), { status: to, at: now, by }],
+      ...(tracking ? { storeOrderTracking: tracking } : {}),
     };
     res.send(merchantOrderView(updated));
     // 6.5: pickup ready / delivery on its way; best effort, after answering.

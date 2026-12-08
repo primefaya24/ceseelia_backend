@@ -1,4 +1,5 @@
 import { StoreOrder, StoreOrderStatus } from "../core/interfaces/store";
+import { trackingView } from "../core/tracking";
 import { escapeHtml } from "../core/utils/validation";
 
 /*
@@ -113,6 +114,16 @@ export function receiptEmail(o: StoreOrder, store: EmailStore, orderUrl: string)
   };
 }
 
+/* W.3: the parcel's carrier, number and link, when the store gave them. */
+function trackingBlock(o: StoreOrder): string {
+  const t = trackingView(o.storeOrderTracking);
+  if (!t) return "";
+  return (
+    p(`<strong>${e(t.carrierName)}</strong> tracking number: <strong>${e(t.number)}</strong>`) +
+    (t.url ? p(`<a href="${e(t.url)}">Track your package</a>. It can take a day for the first update to show.`) : "")
+  );
+}
+
 /* Which merchant steps the shopper hears about (6.5): pickup ready, delivery on its way. */
 export function statusEmailFor(o: Pick<StoreOrder, "storeOrderType">, to: StoreOrderStatus): "READY" | "SHIPPED" | null {
   if (to === "READY" && o.storeOrderType === "PICKUP") return "READY";
@@ -132,6 +143,7 @@ export function statusEmail(o: StoreOrder, store: EmailStore, kind: "READY" | "S
             ? `<strong>${e(store.storeName)}</strong> has order <strong>${e(o.storeOrderCode)}</strong> ready for you${store.pickupAddress ? ` at ${e(store.pickupAddress)}` : ""}. Mention the code when you pick it up.`
             : `<strong>${e(store.storeName)}</strong> has sent order <strong>${e(o.storeOrderCode)}</strong>.`
         ),
+        ready ? "" : trackingBlock(o),
         linesTable(o, false),
         button(orderUrl, "View your order"),
         // L.7: the same link is how a buyer reviews the order (it proves they bought it).
