@@ -285,7 +285,7 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       last band, or an address it can't place, ships if shipping is on, else the order is refused.
       Orders keep `storeOrderDeliveryKind` and, for LOCAL, the distance.
       **Before the prod push:** apply `iam/ceseelia-server-policy.json` to `CeseeliaServerRole`
-      (`AddressLookups` is new), and get the owner's OK on the Privacy Policy's address lookup line.
+      (`AddressLookups` is new). Privacy Policy line approved (2026-12-08).
 - [~] W.5 **Shipping zones (owner, 2026-12-08):** `general.shippingZones` = {country, regions, fees,
       freeOver?} (`layers/core/shipping-zones`); no regions = the rest of that country; a place in no zone
       isn't shipped to. Stores without zones keep the flat fee everywhere until the merchant edits shipping.
