@@ -3,14 +3,15 @@ import { MAX_LENGTH } from "../../../../constants/input-limits";
 import { storeMember, validateAndExecuteHttpApiRoute } from "../../../../layers/core/http";
 import { createRateLimiter } from "../../../../layers/core/http/rate-limit";
 import { unitForCountry } from "../../../../layers/core/local-delivery";
+import { regionOf } from "../../../../layers/core/shipping-zones";
 import { isUlid } from "../../../../layers/core/utils";
 import { locateAddress } from "../../../../layers/aws/location";
 import { log } from "../../../../layers/core/logger";
 
 /*
  * POST /store/delivery/locate (store members; progress.md W.4) { storeId, address }
- *   → 200 { address, position: [lng, lat], unit: "km" | "mi" }
- * Finds the address local deliveries start from. Nothing is saved here: the editor puts it in
+ *   → 200 { address, position: [lng, lat], unit: "km" | "mi", country, region }   // region: province / state code
+ * Finds the store's address: local deliveries start there and its tax goes by it (W.6). Nothing is saved here: the editor puts it in
  * `general.localDelivery` and it's saved with the rest of the settings.
  * 404 ADDRESS_NOT_FOUND · 503 LOCATION_UNAVAILABLE · 30 per store per hour → 429.
  */
@@ -39,11 +40,12 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
   }
   try {
     const found = await locateAddress(req.body.address.trim(), { keep: true });
-    if (!found) {
+    const region = found ? regionOf({ country: found.country, region: found.region }) : null;
+    if (!found || !region) {
       res.status(404).send({ code: "ADDRESS_NOT_FOUND", message: "We couldn't find that address. Include the street number, city and postal code." });
       return;
     }
-    res.send({ address: found.label.slice(0, MAX_LENGTH.pickupAddress), position: found.position, unit: unitForCountry(found.country) });
+    res.send({ address: found.label.slice(0, MAX_LENGTH.pickupAddress), position: found.position, unit: unitForCountry(found.country), country: found.country, region });
   } catch (e) {
     log.error({ err: { name: (e as Error)?.name, message: (e as Error)?.message } }, "In store/delivery/locate");
     res.status(503).send({ code: "LOCATION_UNAVAILABLE", message: "Address lookup isn't available right now. Please try again." });

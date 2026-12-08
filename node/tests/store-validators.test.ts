@@ -331,6 +331,7 @@ describe("f. tax and fulfilment (4.2)", () => {
       localDelivery: null,
       taxMode: "FLAT",
       canadaTax: null,
+      homeTax: null,
       taxReviewed: false,
     });
   });
@@ -402,13 +403,13 @@ describe("g. Canadian tax settings (4.4)", () => {
     expect(settingsOk(canada())).toBe(true);
     expect(settingsOk(canada({ homeProvince: "QC", provincialRegistrations: ["QC", "BC"] }))).toBe(true);
     expect(settingsOk(canada({ gstRegistered: false }))).toBe(true);
+    expect(settingsOk(settings((s) => Object.assign(s.general, canada().general, { pricesIncludeTax: true })))).toBe(true);
     expect(settingsOk(settings((s) => Object.assign(s.general, { taxMode: "FLAT", taxPercent: 13 })))).toBe(true);
   });
 
   it.each([
     ["an unknown mode", { taxMode: "US" }],
     ["Canada mode with no settings", { taxMode: "CANADA" }],
-    ["Canada mode with prices including tax", { taxMode: "CANADA", pricesIncludeTax: true, canadaTax: { homeProvince: "ON", gstRegistered: true, provincialRegistrations: [] } }],
     ["an unknown province", { taxMode: "CANADA", canadaTax: { homeProvince: "XX", gstRegistered: true, provincialRegistrations: [] } }],
     ["a PST registration in an HST province", { taxMode: "CANADA", canadaTax: { homeProvince: "ON", gstRegistered: true, provincialRegistrations: ["ON"] } }],
     ["a repeated registration", { taxMode: "CANADA", canadaTax: { homeProvince: "BC", gstRegistered: true, provincialRegistrations: ["BC", "BC"] } }],

@@ -91,8 +91,8 @@ export const MAX_COUNT = {
   cartLines: 50,
   // W.4: local delivery distance bands
   deliveryBands: 10,
-  // W.5: shipping zones
-  shippingZones: 30,
+  // W.5: shipping zones: one per province / state of the three countries
+  shippingZones: 80,
 } as const;
 
 /* Currencies a store may use. Matches STORE_CURRENCY_CODE in both repos. */

@@ -8,7 +8,8 @@ import { COUNTRY_NAMES, DeliveryCountry, isDeliveryCountry, REGIONS } from "./re
  * Shipping zones (progress.md W.5). Pure. A zone is some provinces / states of a country, or (with
  * no `regions`) everywhere in it that no other zone names. A place in no zone isn't shipped to.
  * Stores with no zones (saved before W.5) keep one flat fee everywhere: `deliveryFees` and
- * `shippingFreeOver`. With Canadian tax a store ships in Canada only, so its other zones wait.
+ * `shippingFreeOver`. (With Canadian
+ * tax that flat fee is for Canada only.) The editor saves a zone per province / state (W.6).
  */
 export interface ShippingZone {
   country: DeliveryCountry;
@@ -24,11 +25,8 @@ export interface ShipTo {
   postalCode?: string;
 }
 
-export const zonesInUse = (zones: ShippingZone[], taxMode: string | undefined) =>
-  taxMode === "CANADA" ? zones.filter((z) => z.country === "CA") : zones;
-
-/* The shape always; when shipping is on, also a main-currency fee each and one zone in use. */
-export function areShippingZonesValid(v: unknown, opts: { enabled: boolean; main: string | undefined; taxMode: string }): v is ShippingZone[] {
+/* The shape always; when shipping is on, also a main-currency fee each. */
+export function areShippingZonesValid(v: unknown, opts: { enabled: boolean; main: string | undefined }): v is ShippingZone[] {
   if (!Array.isArray(v) || v.length > MAX_COUNT.shippingZones) return false;
   const seen = new Set<string>();
   for (const z of v as ShippingZone[]) {
@@ -41,8 +39,7 @@ export function areShippingZonesValid(v: unknown, opts: { enabled: boolean; main
     }
   }
   if (!opts.enabled || v.length === 0) return true;
-  const used = zonesInUse(v, opts.taxMode);
-  return used.length > 0 && used.every((z) => Number.isInteger(z.fees[opts.main as keyof StoreItemPrices]));
+  return v.every((z) => Number.isInteger(z.fees[opts.main as keyof StoreItemPrices]));
 }
 
 /*

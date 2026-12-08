@@ -290,6 +290,11 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       freeOver?} (`layers/core/shipping-zones`); no regions = the rest of that country; a place in no zone
       isn't shipped to. Stores without zones keep the flat fee everywhere until the merchant edits shipping.
       Canada's province comes from the postal code; the US and Australia use the state picked.
+- [~] W.6 **Tax by place (owner, 2026-12-08):** nothing is charged unless the store says it's registered.
+      `taxMode: HOME` + `homeTax` for US (own state's typed rate) and Australian stores (10% GST), in
+      `layers/core/tax/home.ts`. Canadian stores: prices may include tax; they ship abroad where they set a
+      fee, untaxed. FLAT stays for older stores until they answer the question. `localDelivery` also keeps
+      the store's country and province / state. **Before the prod push:** an accountant should check the rules.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2309,6 +2314,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | W.6 one Delivery and tax card, tax by place, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.5 shipping zones, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.4 local delivery by distance, free over an amount, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.3 parcel tracking on shipped deliveries, built and tested on dev; not in prod yet. |

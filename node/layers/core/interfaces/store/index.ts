@@ -2,6 +2,7 @@
  * Merchant Join Requests
  */
 
+import { HomeTaxSettings, isHomeTaxSettings } from "../../tax/home";
 import { areShippingZonesValid, ShippingZone } from "../../shipping-zones";
 import { DeliveryKind, DistanceUnit, isLocalDeliveryValid, isMoneyMap, LocalDelivery } from "../../local-delivery";
 import { StoreOrderTracking, TrackingView, trackingView } from "../../tracking";
@@ -181,11 +182,13 @@ export interface StoreSettings {
     localDelivery?: LocalDelivery;
     /**
      * Tax mode (4.4). FLAT (default): `taxPercent` on every order. CANADA: GST/HST/PST/QST by
-     * province from `canadaTax` and the rates in `layers/core/tax/canada.ts`; `taxPercent` and
-     * `pricesIncludeTax` don't apply (Canadian prices are shown before tax).
+     * province from `canadaTax` and the rates in `layers/core/tax/canada.ts`. HOME (W.6, US and
+     * Australian stores): `homeTax`, `layers/core/tax/home.ts`. Both tax by where the order goes
+     * and don't use `taxPercent`. FLAT is for stores set up before W.6.
      */
     taxMode?: TaxMode;
     canadaTax?: CanadaTaxSettings;
+    homeTax?: HomeTaxSettings;
     /**
      * T.2: the merchant saved the Tax and delivery card at least once (confirmed or changed the
      * tax setting). Go Live's FULFILMENT step needs it; missing = not yet.
@@ -395,7 +398,7 @@ export const COMMISSION_MODES = ["FIXED", "PERCENT"] as const;
 export type CommissionMode = (typeof COMMISSION_MODES)[number];
 
 /** How a store charges tax (4.4). */
-export const TAX_MODES = ["FLAT", "CANADA"] as const;
+export const TAX_MODES = ["FLAT", "CANADA", "HOME"] as const;
 export type TaxMode = (typeof TAX_MODES)[number];
 
 export function initStoreSettings(): StoreSettings {
@@ -695,6 +698,7 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.localDelivery !== undefined && !isObject(g.localDelivery)) ||
     (g.taxMode !== undefined && typeof g.taxMode !== "string") ||
     (g.canadaTax !== undefined && !isObject(g.canadaTax)) ||
+    (g.homeTax !== undefined && !isObject(g.homeTax)) ||
     (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean")
   ) return false;
 
@@ -794,6 +798,7 @@ export function fulfilmentSettings(general: Partial<StoreSettings["general"]> | 
     localDelivery: general?.localDelivery ?? null,
     taxMode: (general?.taxMode ?? "FLAT") as TaxMode,
     canadaTax: general?.canadaTax ?? null,
+    homeTax: general?.homeTax ?? null,
     taxReviewed: general?.taxReviewed === true,
   };
 }
@@ -808,8 +813,9 @@ function isFulfilmentValid(s: StoreSettings): boolean {
   if (!isInRange(f.taxPercent, NUMBER_RANGE.taxPercent)) return false;
   if (!(TAX_MODES as readonly string[]).includes(f.taxMode)) return false;
   // Canada mode (4.4): a known home province, registrations only in provinces that have their
-  // own sales tax, and prices shown before tax.
-  if (f.taxMode === "CANADA" && (!isCanadaTaxSettings(f.canadaTax) || f.pricesIncludeTax)) return false;
+  // own sales tax.
+  if (f.taxMode === "CANADA" && !isCanadaTaxSettings(f.canadaTax)) return false;
+  if ((f.taxMode === "HOME" || f.homeTax !== null) && !isHomeTaxSettings(f.homeTax)) return false;
   if (!f.pickupEnabled && !f.deliveryEnabled && !f.localDelivery?.enabled) return false;
   for (const [code, fee] of Object.entries(f.deliveryFees)) {
     if (!(CURRENCY_CODES as readonly string[]).includes(code)) return false;
@@ -817,7 +823,7 @@ function isFulfilmentValid(s: StoreSettings): boolean {
   }
   // T.4f: a fee in the main currency; the others are converted from it unless set.
   const main = s.currencies.find((c) => c.currencyIsDefault)?.currencyCode ?? s.currencies[0]?.currencyCode;
-  if (!areShippingZonesValid(f.shippingZones, { enabled: f.deliveryEnabled, main, taxMode: f.taxMode })) return false;
+  if (!areShippingZonesValid(f.shippingZones, { enabled: f.deliveryEnabled, main })) return false;
   if (f.deliveryEnabled && f.shippingZones.length === 0 && !Number.isInteger(f.deliveryFees[main as keyof StoreItemPrices])) {
     return false;
   }

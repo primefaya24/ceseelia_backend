@@ -34,7 +34,8 @@ describe("shipping zones (W.5)", () => {
 
   it("not known yet: the lowest, estimated; one zone for one country is exact", () => {
     expect(offer()).toMatchObject({ feeMinor: 1200, kind: null, estimated: true });
-    expect(offer({ country: "US" })).toMatchObject({ feeMinor: 3000, estimated: true });
+    expect(offer({ country: "US" })).toMatchObject({ feeMinor: 3000, kind: null, estimated: false });
+    expect(offer({ country: "CA" })).toMatchObject({ feeMinor: 1200, kind: null, estimated: true });
     expect(offer(undefined, { shippingZones: [zone("CA", [], 900)] })).toMatchObject({ feeMinor: 900, kind: "SHIPPING", estimated: false });
   });
 
@@ -42,8 +43,7 @@ describe("shipping zones (W.5)", () => {
     for (const to of [undefined, ca("B3H 1A1"), { country: "AU" }]) expect(offer(to, { shippingZones: [] })).toEqual({ kind: "SHIPPING", feeMinor: 400, estimated: false });
   });
 
-  it("with Canadian tax, only Canada's zones; shipping off, none", () => {
-    expect(offer({ country: "US", region: "NY" }, { taxMode: "CANADA" })?.error?.code).toBe("OUT_OF_AREA");
+  it("shipping off: none", () => {
     expect(offer(ca("T5J 0N3"), { deliveryEnabled: false })).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe("shipping zones (W.5)", () => {
     ["unknown country", [{ ...ZONES[0], country: "FR" }]],
     ["negative fee", [zone("CA", [], -1)]],
     ["not objects", [null]],
-    ["too many", Array.from({ length: 31 }, () => ZONES[0])],
+    ["too many", Array.from({ length: 81 }, () => ZONES[0])],
   ])("settings refused: %s", (_n, zones) => expect(ok(zones)).toBe(false));
 
   it("currencies: shoppers get converted fees; a main currency change moves them", () => {

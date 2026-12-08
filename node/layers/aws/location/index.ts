@@ -38,6 +38,8 @@ export interface LocatedAddress {
   label: string;
   position: Position;
   country: string;
+  /** The province / state code. */
+  region: string;
 }
 
 const EXACT = new Set(["PointAddress", "InterpolatedAddress", "SecondaryAddress"]);
@@ -70,6 +72,7 @@ export async function locateAddress(text: string, opts: { country?: string; keep
     label: r.Address?.Label ?? r.Title ?? text,
     position: [r.Position[0], r.Position[1]],
     country: r.Address?.Country?.Code2 ?? "",
+    region: r.Address?.Region?.Code ?? r.Address?.Region?.Name ?? "",
   };
 }
 

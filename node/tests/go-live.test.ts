@@ -165,12 +165,12 @@ describe("goLiveChecklist (P.4a)", () => {
     const msg = (d: StoreInventoryData) => goLiveChecklist(d, { chargesEnabled: true }).find((s) => s.id === "FULFILMENT")!;
     const unreviewed = readyStore((d) => (d.settings.general.taxReviewed = undefined));
     expect(ids(unreviewed)).toEqual(["FULFILMENT"]);
-    expect(msg(unreviewed).message).toBe("Check your tax setting and save it.");
+    expect(msg(unreviewed).message).toBe("Answer the tax question in Delivery and tax, and save.");
     const neither = readyStore((d) => {
       d.settings.general.taxReviewed = false;
       d.settings.general.pickupAddress = "";
     });
-    expect(msg(neither).message).toBe("Check your tax setting, and add your pickup address or turn on delivery.");
+    expect(msg(neither).message).toBe("Answer the tax question, and add your pickup address or turn on delivery.");
     const noWay = readyStore((d) => {
       d.settings.general = { ...d.settings.general, pickupEnabled: false, deliveryEnabled: false };
     });

@@ -2,7 +2,9 @@ import { MAX_QUANTITY_PER_LINE } from "../../../constants/input-limits";
 import { AppliedFx, appliedFx, currentFxRates } from "../fx";
 import { DeliveryDistance, DeliveryOffer, deliveryOffer } from "../local-delivery";
 import type { RewardsDiscount } from "../rewards";
-import type { ShipTo } from "../shipping-zones";
+import { regionOf, ShipTo } from "../shipping-zones";
+import { REGIONS } from "../shipping-zones/regions";
+import { homeTaxPercent, isForeignPostalCode } from "../tax/home";
 import {
   fulfilmentSettings,
   isItemHiddenByReview,
@@ -54,6 +56,9 @@ import { findVariant, hasVariants, isVariantParam, variantCombinations, variantK
  *     percent of the same taxable amount, rounded on its own, and added to the total. An invalid
  *     postal code gets no tax and `error: INVALID_POSTAL_CODE`. The rates and rules are in
  *     `layers/core/tax/canada.ts`; the client never sends anything about tax.
+ *   - W.6: Canadian prices may include tax too: each part is then its share of the amount,
+ *     amount × part / (100 + all parts). A delivery outside Canada isn't taxed. `taxMode: "HOME"`
+ *     (US and Australian stores): `layers/core/tax/home.ts`; only orders that stay home are taxed.
  */
 
 export interface QuoteLineInput {
@@ -142,7 +147,7 @@ export interface Quote {
    * a delivery taxed for a guessed province (the shopper's location, else the store's), not
    * for a delivery postal code; the final tax comes from the delivery address.
    */
-  taxRegion: { province: CaProvince; name: string; estimated: boolean } | null;
+  taxRegion: { province: string; name: string; estimated: boolean } | null;
   taxMinor: number;
   /** Goods after discounts and rewards + delivery, + tax unless prices include it. */
   totalMinor: number;
@@ -191,10 +196,15 @@ export function bestDiscount(
 
 /** The tax inside an amount that already includes it: amount × r / (100 + r), half up. */
 export function includedTaxOf(amountMinor: number, percent: number): number {
-  const bp = Math.round(percent * 100);
-  if (bp <= 0) return 0;
-  const denominator = 10000 + bp;
-  return Math.floor((2 * amountMinor * bp + denominator) / (2 * denominator));
+  return includedPartOf(amountMinor, percent, percent);
+}
+
+/** One part's share (`percent` of `all`) of the tax inside an amount, half up; as exact as percentOf. */
+export function includedPartOf(amountMinor: number, percent: number, all: number): number {
+  const part = BigInt(Math.round(percent * 1000));
+  if (part <= BigInt(0)) return 0;
+  const den = BigInt(100_000) + BigInt(Math.round(all * 1000));
+  return Number((BigInt(2) * BigInt(amountMinor) * part + den) / (BigInt(2) * den));
 }
 
 /** `amount × percent / 100`, rounded half up to a whole cent. */
@@ -298,8 +308,8 @@ export function priceLines(
       fulfilmentOptions: [],
       fulfilment: null,
       deliveryMinor: 0,
-      taxPercent: f.taxMode === "CANADA" ? 0 : f.taxPercent,
-      pricesIncludeTax: f.taxMode === "CANADA" ? false : f.pricesIncludeTax,
+      taxPercent: f.taxMode === "FLAT" ? f.taxPercent : 0,
+      pricesIncludeTax: f.taxMode === "FLAT" ? f.pricesIncludeTax : false,
       taxLines: [],
       taxRegion: null,
       taxMinor: 0,
@@ -428,7 +438,7 @@ export function priceLines(
     ? 0
     : Math.min(goods, opts.rewards.kind === "MONEY" ? Math.max(0, Math.floor(opts.rewards.minor)) : percentOf(goods, opts.rewards.percent));
   const taxable = goods - rewardsMinor + deliveryMinor;
-  const tax = taxFor(f, chosen?.method ?? null, taxable, opts.postalCode, opts.locationProvince ?? null);
+  const tax = taxFor(f, chosen?.method ?? null, taxable, opts.postalCode, opts.locationProvince ?? null, opts.shipTo);
   const error: Quote["error"] = chosen
     ? (tax.error ?? delivering?.error ?? null)
     : {
@@ -477,7 +487,8 @@ function taxFor(
   method: Fulfilment | null,
   taxable: number,
   postalCode: string | undefined,
-  locationProvince: CaProvince | null
+  locationProvince: CaProvince | null,
+  to: ShipTo | undefined
 ): {
   lines: TaxLine[];
   minor: number;
@@ -487,6 +498,32 @@ function taxFor(
   error: Quote["error"];
 } {
   const none = { lines: [], minor: 0, percent: 0, included: false, region: null, error: null };
+  const badCode = (message: string) => ({ ...none, error: { code: "INVALID_POSTAL_CODE" as const, message } });
+  const foreign = method === "DELIVERY" && to && to.country !== "CA" ? to.country : null;
+  if (f.taxMode !== "FLAT" && foreign && postalCode && !isForeignPostalCode(foreign, postalCode)) {
+    return badCode(foreign === "US" ? "Check the ZIP code." : "Check the postcode.");
+  }
+  if (f.taxMode === "HOME") {
+    const home = f.homeTax;
+    const percent = home ? homeTaxPercent(home) : 0;
+    if (!home || !method || percent <= 0) return none;
+    const state = method === "DELIVERY" && to?.country === home.country ? regionOf(to) : home.region;
+    // Australia is one rate; in the US only the store's own state.
+    if (method === "DELIVERY" && to && (to.country !== home.country || (home.country === "US" && state !== null && state !== home.region))) return none;
+    const minor = f.pricesIncludeTax ? includedTaxOf(taxable, percent) : percentOf(taxable, percent);
+    return {
+      ...none,
+      lines: [home.country === "AU" ? { code: "GST", label: "GST", percent, minor } : { code: "TAX", label: "Sales tax", percent, minor }],
+      minor,
+      percent,
+      included: f.pricesIncludeTax,
+      region: {
+        province: home.region,
+        name: home.country === "AU" ? "Australia" : REGIONS.US[home.region],
+        estimated: method === "DELIVERY" && (!to || (home.country === "US" && state === null)),
+      },
+    };
+  }
   if (f.taxMode !== "CANADA") {
     const minor = f.pricesIncludeTax ? includedTaxOf(taxable, f.taxPercent) : percentOf(taxable, f.taxPercent);
     const lines: TaxLine[] = f.taxPercent > 0 ? [{ code: "TAX", label: "Tax", percent: f.taxPercent, minor }] : [];
@@ -495,16 +532,15 @@ function taxFor(
   const settings = f.canadaTax;
   // Saved settings are validated, but don't trust a half-written record: no settings, no tax.
   if (!settings || !method || !chargesAnyCanadaTax(settings)) return none;
+  // Goods the store sends out of Canada are zero-rated.
+  if (foreign) return none;
   let province: CaProvince = settings.homeProvince;
   let estimated = false;
   if (method === "DELIVERY") {
     if (postalCode) {
       const fromCode = provinceFromPostalCode(postalCode);
       if (!fromCode) {
-        return {
-          ...none,
-          error: { code: "INVALID_POSTAL_CODE", message: "Enter a Canadian postal code, like K1A 0B1." },
-        };
+        return badCode("Enter a Canadian postal code, like K1A 0B1.");
       }
       province = fromCode;
     } else {
@@ -512,16 +548,19 @@ function taxFor(
       estimated = true;
     }
   }
-  const lines: TaxLine[] = canadaTaxComponents(province, settings).map((c) => ({
+  const parts = canadaTaxComponents(province, settings);
+  const all = parts.reduce((n, c) => n + c.percent, 0);
+  const included = f.pricesIncludeTax && all > 0;
+  const lines: TaxLine[] = parts.map((c) => ({
     ...c,
-    minor: percentOf(taxable, c.percent),
+    minor: included ? includedPartOf(taxable, c.percent, all) : percentOf(taxable, c.percent),
   }));
   return {
     lines,
     minor: lines.reduce((n, l) => n + l.minor, 0),
     // Round away float noise (5 + 9.975)
-    percent: Math.round(lines.reduce((n, l) => n + l.percent, 0) * 1000) / 1000,
-    included: false,
+    percent: Math.round(all * 1000) / 1000,
+    included,
     region: { province, name: CA_PROVINCE_NAMES[province], estimated },
     error: null,
   };

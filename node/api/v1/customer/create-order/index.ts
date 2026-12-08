@@ -183,8 +183,10 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     }
     stripeAccount = payments.stripeAccountId;
 
-    // A Canada-taxed store delivers in Canada: its postal code says the province (4.4).
-    if (address && fulfilmentSettings(raw.settings.general).taxMode === "CANADA" && address.country !== "CA") {
+    // A Canadian store delivers in Canada, and to the other countries it set shipping fees for (W.6).
+    const ful = fulfilmentSettings(raw.settings.general);
+    const abroad = ful.deliveryEnabled && ful.shippingZones.some((z) => z.country === address?.country);
+    if (address && ful.taxMode === "CANADA" && address.country !== "CA" && !abroad) {
       conflict(res, "DELIVERY_COUNTRY", "This store delivers in Canada only.");
       return;
     }
@@ -226,8 +228,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       conflict(res, "CART_INVALID", quote.error?.message ?? "Some items in your cart can't be ordered.", { quote });
       return;
     }
-    // W.5: a fee that's still a guess is never charged (a province or state we don't know).
-    if (quote.delivery?.estimated) {
+    // W.5 / W.6: a fee or tax that's still a guess is never charged (a state we don't know).
+    if (address && (quote.delivery?.kind === null || quote.taxRegion?.estimated)) {
       conflict(res, "CART_INVALID", "Check the province or state in your address.", { quote });
       return;
     }

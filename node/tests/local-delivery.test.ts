@@ -301,6 +301,17 @@ describe("quotes and orders", () => {
     expect(places.calls()).toHaveLength(0);
   });
 
+  it("W.6: a Canadian-tax store ships abroad only where it set a fee, without tax", async () => {
+    const tax = { localDelivery: undefined, deliveryEnabled: true, deliveryFees: { CAD: 0 }, taxMode: "CANADA", canadaTax: { homeProvince: "AB", gstRegistered: true, provincialRegistrations: [] } };
+    const us = { ...ADDRESS, region: "NY", postalCode: "10118", country: "US" };
+    world(tax);
+    expect((await order(1000, { address: us })).body.code).toBe("DELIVERY_COUNTRY");
+    world({ ...tax, shippingZones: [{ country: "US", regions: ["NY"], fees: { CAD: 2000 } }] });
+    expect((await order(3000, { address: us })).status).toBe(200);
+    expect((await order(3000, { address: { ...us, postalCode: "T9V 0W2" } })).body.code).toBe("CART_INVALID");
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(1);
+  });
+
   it("suggestions: real addresses only, details split into boxes, failures answer with nothing", async () => {
     places.on(AutocompleteCommand).resolves({ ResultItems: [{ PlaceId: "p1", PlaceType: "PointAddress", Title: "", Address: { Label: "350 5th Ave" } }, { PlaceId: "p2", PlaceType: "Street", Title: "", Address: { Label: "5th Ave" } }] } as never);
     expect((await call("/customer/address/suggest", { text: "350 5th", country: "US" })).body).toEqual({ suggestions: [{ id: "p1", label: "350 5th Ave" }] });
@@ -315,9 +326,9 @@ describe("quotes and orders", () => {
   });
 
   it("the merchant's start address is looked up to be kept, with its unit", async () => {
-    found([-73.98, 40.7], { Address: { Label: "350 5th Ave, NY", Country: { Code2: "US" } } });
+    found([-73.98, 40.7], { Address: { Label: "350 5th Ave, NY", Country: { Code2: "US" }, Region: { Code: "NY" } } });
     const res = await call("/store/delivery/locate", { storeId: STORE, address: "350 5th ave" });
-    expect(res.body).toEqual({ address: "350 5th Ave, NY", position: [-73.98, 40.7], unit: "mi" });
+    expect(res.body).toEqual({ address: "350 5th Ave, NY", position: [-73.98, 40.7], unit: "mi", country: "US", region: "NY" });
     expect(places.commandCalls(GeocodeCommand)[0].args[0].input.IntendedUse).toBe("Storage");
     found(undefined, { PlaceType: "Locality" });
     expect((await call("/store/delivery/locate", { storeId: STORE, address: "nowhere" })).body.code).toBe("ADDRESS_NOT_FOUND");

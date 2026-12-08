@@ -41,8 +41,8 @@ export function goLiveChecklist(data: StoreInventoryData, opts: { chargesEnabled
  */
 function fulfilmentHint(taxReviewed: boolean, fulfilmentReady: boolean, pickupEnabled: boolean): string {
   const fulfil = pickupEnabled ? "add your pickup address or turn on delivery" : "turn on pickup or delivery";
-  if (!taxReviewed && !fulfilmentReady) return `Check your tax setting, and ${fulfil}.`;
-  if (!taxReviewed) return "Check your tax setting and save it.";
+  if (!taxReviewed && !fulfilmentReady) return `Answer the tax question, and ${fulfil}.`;
+  if (!taxReviewed) return "Answer the tax question in Delivery and tax, and save.";
   return fulfil.charAt(0).toUpperCase() + fulfil.slice(1) + ".";
 }
 
