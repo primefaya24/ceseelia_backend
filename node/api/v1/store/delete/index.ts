@@ -6,6 +6,7 @@ import {appConstants} from "../../../../constants";
 import { isUlid } from "../../../../layers/core/utils";
 import { deleteStore } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { getStoreBillingState } from "../../../../layers/aws/dynamodb/dynamo-entities/billing";
+import { storeOrdersState } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { cancelSubscriptionNow } from "../../../../layers/payments/billing";
 import { sendPaymentsError } from "../payments/errors";
 import { log } from "../../../../layers/core/logger";
@@ -47,9 +48,21 @@ function validRequestParams(req: Request): boolean {
 * Route controller logic: delete the store and everything in it (progress.md 1.7).
 * → { deleted: true } · 404 STORE_NOT_FOUND when there's nothing left. Safe to call again
 * after a failure: each run deletes whatever is still there.
+* W.2 (owner, 2026-12-08): a store with paid orders, refunded ones included, is never deleted:
+* they're tax records. 409 HAS_PAID_ORDERS (suspend it instead); 409 ORDER_PENDING while a shopper
+* may be paying. Checked first, so nothing is touched, the subscription included.
 */
 async function executeRouteCore(req: Request, res: Response): Promise<void> {
     try {
+        const orders = await storeOrdersState(req.params.storeId as string);
+        if (orders !== "NONE") {
+            res.status(409).send(
+                orders === "PAID"
+                    ? { code: "HAS_PAID_ORDERS", message: "This store has paid orders, which are kept for tax records, so it can't be deleted. Suspend it instead." }
+                    : { code: "ORDER_PENDING", message: "A shopper may be paying for an order right now. Try again in an hour." }
+            );
+            return;
+        }
         // P.5: stop the store's subscription first, so nobody is billed for a deleted store.
         // If Stripe can't be reached, nothing is deleted (502; try again).
         const billing = await getStoreBillingState(req.params.storeId as string);

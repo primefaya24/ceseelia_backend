@@ -267,6 +267,12 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       Meta Pixel IDs; Claude adds them (`GTAG_ID`, `META_PIXEL_ID` in the site's
       `assets/js/site.js`, CodeCommit `ceseelia-v1`). _Done 2026-12-06: GA4 + Meta Pixel, only after Accept in
       the site's cookie banner; Privacy Policy updated and merchants emailed._
+- [x] W.1 **Admin › Users (owner, 2026-12-08):** everyone who signed up, when they joined and made
+      a store, and their step towards going live; search, filters, person drawer; the strip is on
+      Admin › Overview too. Read-only: no delete button (owner's decision).
+- [x] W.2 **Records kept for tax and KYC (owner, 2026-12-08):** a store with paid orders can't be
+      deleted (suspend it); its creator and admins stay on record after they leave or delete their
+      account (Admin › Stores › Members › Past owners). Privacy Policy section 6 says so.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Overview › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2286,6 +2292,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | W.1 Admin › Users and W.2 record keeping built and tested; owner approved dev and prod. The prod server role gets `cognito-idp:ListUsers` and `ListUsersInGroup`. |
 | 2026-12-02 | Stage U: U.4c done (owner set Stripe's upcoming renewal events to 30 days, live and test). Go Live plan cards say "Your own domain" (custom domains are live), not "coming soon". |
 | 2026-12-02 | Stage U released to prod (owner-approved): live Stripe yearly prices + portal + `invoice.upcoming`, backend and webapp deployed, ceseelia.com updated. Owner QA on prod and U.4c (Stripe renewal-event days) next. |
 | 2026-12-02 | Stage U on dev (Claude), waiting for the owner's QA before prod: yearly billing in BE/WA, test-mode Stripe set up, test-clock run passed, `planOfPrice` fix (replaced prices keep their plan). |

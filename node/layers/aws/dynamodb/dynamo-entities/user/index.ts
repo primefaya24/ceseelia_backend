@@ -159,6 +159,7 @@ export async function getMyProfile(
                 myProfile["info"]["userId"] = userUUID;
                 delete myProfile["info"]["pk"];
                 delete myProfile["info"]["sk"];
+                delete myProfile["info"]["userLastSeenAt"]; // W.1: for Admin › Users only
             }
         }
         return myProfile;
@@ -595,4 +596,63 @@ export async function getUserContact(cognitoId: string): Promise<{ userId: strin
     ).Item;
     const name = [info?.userFirstName, info?.userLastName].map((s) => String(s ?? "").trim()).filter(Boolean).join(" ");
     return { userId, email: String(doc["userEmail"] ?? ""), name };
+}
+
+/* W.1: the account a login belongs to, deactivated or not (Admin › Users); null without rows. */
+export async function findLoginAccount(cognitoId: string): Promise<{ userId: string; deactivated: boolean } | null> {
+    const res = await dynamoDbDocumentClient.send(
+        new QueryCommand({
+            TableName: DB_TABLE_NAME,
+            IndexName: appConstants.INDEX_NAME_COGNITO_IDENTIFIER_GSI,
+            KeyConditionExpression: "userCognitoId = :id",
+            ExpressionAttributeValues: { ":id": cognitoId },
+        })
+    );
+    const row = res.Items?.[0];
+    return row ? { userId: String(row.pk).split("#")[1], deactivated: row.userDeactivated === true } : null;
+}
+
+/* W.1: name, email and sign-up date of these accounts, by user id. lastSeenAt: null before W.1 recorded it. */
+export async function getUserInfos(userIds: string[]): Promise<Map<string, { name: string; email: string; createdAt: number; lastSeenAt: number | null }>> {
+    const { dynamGetManyItems } = await import("../../dynamo-batch-ops");
+    if (userIds.length === 0) return new Map();
+    const rows = await dynamGetManyItems(
+        DB_TABLE_NAME,
+        userIds.map((id) => ({
+            pk: `${appConstants.DYNAMO_ENTITY_USER}#${id}`,
+            sk: `${appConstants.DYNAMO_ENTITY_PROFILE}#${appConstants.DYNAMO_ENTITY_INFO}`,
+        }))
+    );
+    return new Map(
+        rows.map((r) => [
+            String(r.pk).split("#")[1],
+            {
+                name: [r.userFirstName, r.userLastName].map((s) => String(s ?? "").trim()).filter(Boolean).join(" "),
+                email: String(r.userEmailAddress ?? ""),
+                createdAt: typeof r.userCreatedAt === "number" ? r.userCreatedAt : 0,
+                lastSeenAt: typeof r.userLastSeenAt === "number" ? r.userLastSeenAt : null,
+            },
+        ])
+    );
+}
+
+/* W.1: note that this person opened the app, at most once an hour. Never creates a row. */
+export const LAST_SEEN_EVERY_MS = 60 * 60 * 1000;
+export async function recordLastSeen(userId: string, now = Date.now()): Promise<void> {
+    try {
+        await dynamoDbDocumentClient.send(
+            new UpdateCommand({
+                TableName: DB_TABLE_NAME,
+                Key: {
+                    pk: `${appConstants.DYNAMO_ENTITY_USER}#${userId}`,
+                    sk: `${appConstants.DYNAMO_ENTITY_PROFILE}#${appConstants.DYNAMO_ENTITY_INFO}`,
+                },
+                UpdateExpression: "SET userLastSeenAt = :now",
+                ConditionExpression: "attribute_exists(pk) AND (attribute_not_exists(userLastSeenAt) OR userLastSeenAt < :before)",
+                ExpressionAttributeValues: { ":now": now, ":before": now - LAST_SEEN_EVERY_MS },
+            })
+        );
+    } catch (e) {
+        if ((e as { name?: string })?.name !== "ConditionalCheckFailedException") throw e;
+    }
 }

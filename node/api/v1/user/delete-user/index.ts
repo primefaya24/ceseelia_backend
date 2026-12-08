@@ -18,6 +18,8 @@ import {
 } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
 import { deleteUserTickets } from "../../../../layers/aws/dynamodb/dynamo-entities/support-ticket";
 import { deleteSignUpSource } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
+import { storeOrdersState } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
+import { deleteOwnerRecord, keepOwnerRecord, pastStoreIds } from "../../../../layers/aws/dynamodb/dynamo-entities/owner-record";
 import { sendUserLookupError } from "../user-errors";
 
 /*
@@ -33,6 +35,8 @@ import { sendUserLookupError } from "../user-errors";
  *   4. deletes every USER# row last.
  * Logins go before the rows so a failure part way can be retried: the rows still say which
  * logins to remove, and a login that's already gone counts as done. 3 tries an hour.
+ * W.2: a store with paid orders keeps a record of its creator and ADMINs (name, email, dates);
+ * records at stores without any are deleted with the account.
  * Orders, reviews and rewards belong to stores and shoppers, not the account, and stay.
  */
 export const CONFIRM_WORD = "DELETE";
@@ -84,7 +88,11 @@ async function executeRouteCore(_req: Request, res: Response): Promise<void> {
     }
 
     const logins = (await fetchUserCognitoItems(userId)) ?? [];
+    for (const storeId of await pastStoreIds(userId)) {
+      if ((await storeOrdersState(storeId)) === "NONE") await deleteOwnerRecord(storeId, userId);
+    }
     for (const storeId of storeIds) {
+      if ((await storeOrdersState(storeId)) !== "NONE") await keepOwnerRecord(storeId, userId);
       try {
         await removeStoreMember(storeId, userId);
       } catch (e) {

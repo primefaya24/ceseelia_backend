@@ -10,6 +10,7 @@ vi.mock("../layers/aws/dynamodb/dynamo-entities/user", async (importOriginal) =>
   fetchUserUUID: vi.fn(async () => "USER1"),
   findUserIdByCognitoId: vi.fn(async () => "USER1"),
   getMyProfile: vi.fn(async () => ({ info: {} })),
+  recordLastSeen: vi.fn(async () => undefined),
   updateUserLocale: vi.fn(async () => undefined),
   updateUserProfile: vi.fn(async () => undefined),
   fetchUserCognitoItems: vi.fn(async () => [{ userCognitoId: "cognito-1", userSocialProviderType: "" }]),
@@ -34,7 +35,19 @@ vi.mock("../layers/aws/dynamodb/dynamo-entities/membership", () => ({
   removeStoreMember: vi.fn(async () => undefined),
   getStoreOverviewRow: vi.fn(async () => ({ storeName: "Hoop" })),
 }));
+vi.mock("../layers/aws/dynamodb/dynamo-entities/order", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  storeOrdersState: vi.fn(async () => "NONE"),
+}));
+vi.mock("../layers/aws/dynamodb/dynamo-entities/owner-record", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  keepOwnerRecord: vi.fn(async () => true),
+  deleteOwnerRecord: vi.fn(async () => undefined),
+  pastStoreIds: vi.fn(async () => []),
+}));
 
+import { storeOrdersState } from "../layers/aws/dynamodb/dynamo-entities/order";
+import { deleteOwnerRecord, keepOwnerRecord, pastStoreIds } from "../layers/aws/dynamodb/dynamo-entities/owner-record";
 import { deleteUser, verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { deleteUserRows, updateUserLocale, updateUserProfile } from "../layers/aws/dynamodb/dynamo-entities/user";
 import { listStoreMemberIds, removeStoreMember, userStoreIds } from "../layers/aws/dynamodb/dynamo-entities/membership";
@@ -125,6 +138,28 @@ describe("delete-user (L.9)", () => {
     expect(removeStoreMember).toHaveBeenCalledWith("S1", "USER1");
     expect(order).toEqual(["member", "tickets", "cognito", "rows"]);
     expect(deleteSignUpSource).toHaveBeenCalledWith("USER1");
+  });
+
+  it("W.2: a store with paid orders keeps a record, written before they leave; one without doesn't", async () => {
+    vi.mocked(userStoreIds).mockResolvedValue(["S1"]);
+    vi.mocked(listStoreMemberIds).mockResolvedValue(["USER1", "USER2"]);
+    expect((await del({ confirm: "DELETE" })).status).toBe(200);
+    expect(keepOwnerRecord).not.toHaveBeenCalled();
+    vi.mocked(removeStoreMember).mockClear();
+    vi.mocked(storeOrdersState).mockResolvedValueOnce("PAID");
+    expect((await del({ confirm: "DELETE" })).status).toBe(200);
+    expect(keepOwnerRecord).toHaveBeenCalledWith("S1", "USER1");
+    expect(vi.mocked(keepOwnerRecord).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(removeStoreMember).mock.invocationCallOrder[0]);
+    vi.mocked(userStoreIds).mockResolvedValue([]);
+    vi.mocked(listStoreMemberIds).mockResolvedValue([]);
+  });
+
+  it("W.2: records at stores they left go with the account, unless the store has paid orders", async () => {
+    vi.mocked(pastStoreIds).mockResolvedValueOnce(["PAID1", "EMPTY"]);
+    vi.mocked(storeOrdersState).mockImplementation(async (id) => (id === "PAID1" ? "PAID" : "NONE"));
+    expect((await del({ confirm: "DELETE" })).status).toBe(200);
+    expect(vi.mocked(deleteOwnerRecord).mock.calls).toEqual([["EMPTY", "USER1"]]);
+    vi.mocked(storeOrdersState).mockImplementation(async () => "NONE");
   });
 
   it("a failed login delete keeps the rows, so the user can try again", async () => {

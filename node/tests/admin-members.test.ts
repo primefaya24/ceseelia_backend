@@ -17,7 +17,13 @@ vi.mock("../layers/aws/dynamodb/dynamo-entities/membership", async (orig) => ({
   listStoreMembers: vi.fn(),
   listStoreInvites: vi.fn(),
 }));
+vi.mock("../layers/aws/dynamodb/dynamo-entities/owner-record", async (orig) => ({
+  ...(await orig<typeof import("../layers/aws/dynamodb/dynamo-entities/owner-record")>()),
+  keepOwnerRecord: vi.fn(),
+  listOwnerRecords: vi.fn(),
+}));
 
+import { keepOwnerRecord, listOwnerRecords } from "../layers/aws/dynamodb/dynamo-entities/owner-record";
 import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { sendEmail } from "../layers/aws/ses";
 import { peekUserByEmail } from "../layers/aws/dynamodb/dynamo-entities/user";
@@ -41,6 +47,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   asAdmin();
+  vi.mocked(listOwnerRecords).mockResolvedValue([]);
   m.getStoreOverviewRow.mockResolvedValue({ storeName: "Northern <Hoop>" });
 });
 
@@ -69,7 +76,14 @@ describe("GET /admin/get-store-members/:storeId", () => {
     m.listStoreInvites.mockResolvedValue([{ email: "x@y.co", role: "MERCHANT", createdAt: 1 }]);
     const res = await call("get", `/get-store-members/${STORE}`);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ members: [{ userId: USER }], invites: [{ email: "x@y.co", role: "MERCHANT", createdAt: 1 }] });
+    expect(res.body).toEqual({ members: [{ userId: USER }], invites: [{ email: "x@y.co", role: "MERCHANT", createdAt: 1 }], pastOwners: [] });
+  });
+
+  it("W.2: lists the owners who left, not one who is back", async () => {
+    m.listStoreMembers.mockResolvedValue([{ userId: USER } as any]);
+    m.listStoreInvites.mockResolvedValue([]);
+    vi.mocked(listOwnerRecords).mockResolvedValue([{ userId: USER }, { userId: "GONE", email: "g@x.co" }] as any);
+    expect((await call("get", `/get-store-members/${STORE}`)).body.pastOwners).toEqual([{ userId: "GONE", email: "g@x.co" }]);
   });
 
   it("404 for an unknown store; 400 for a bad id", async () => {
@@ -174,6 +188,16 @@ describe("DELETE routes", () => {
     m.cancelStoreInvite.mockRejectedValue(new MembershipError("NOT_INVITED", "no"));
     expect((await call("delete", `/cancel-store-invite/${STORE}/a%40b.co`)).status).toBe(404);
     expect((await call("delete", `/cancel-store-invite/${STORE}/nope`)).status).toBe(400);
+  });
+
+  it("W.2: keeps the owner record before removing; if that fails, nobody is removed", async () => {
+    await call("delete", `/remove-store-member/${STORE}/${USER}`);
+    expect(keepOwnerRecord).toHaveBeenCalledWith(STORE, USER);
+    expect(vi.mocked(keepOwnerRecord).mock.invocationCallOrder[0]).toBeLessThan(m.removeStoreMember.mock.invocationCallOrder[0]);
+    m.removeStoreMember.mockClear();
+    vi.mocked(keepOwnerRecord).mockRejectedValueOnce(new Error("down"));
+    expect((await call("delete", `/remove-store-member/${STORE}/${USER}`)).status).toBe(500);
+    expect(m.removeStoreMember).not.toHaveBeenCalled();
   });
 
   it("a database failure is a 500", async () => {

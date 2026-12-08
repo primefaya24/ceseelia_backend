@@ -296,6 +296,12 @@ export async function listStoreMemberIds(storeId: string): Promise<string[]> {
   return rows.map((r) => String(r.storeMemberId));
 }
 
+/** W.1: the members' ids, roles and dates (no profile reads), for Admin › Users. */
+export async function listStoreMemberRows(storeId: string): Promise<{ userId: string; role: StoreRole; createdAt: number }[]> {
+  const rows = await queryAllWithPrefix(storePk(storeId), `${appConstants.DYNAMO_ENTITY_MEMBER}#`, TABLE);
+  return rows.map((r) => ({ userId: String(r.storeMemberId), role: r.storeMemberPermission, createdAt: Number(r.storeMemberCreatedAt ?? 0) }));
+}
+
 export async function listStoreMembers(storeId: string): Promise<StoreMemberView[]> {
   const rows = await queryAllWithPrefix(storePk(storeId), `${appConstants.DYNAMO_ENTITY_MEMBER}#`, TABLE);
   if (rows.length === 0) return [];

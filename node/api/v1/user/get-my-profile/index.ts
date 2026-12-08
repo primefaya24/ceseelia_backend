@@ -8,6 +8,7 @@ import {
     findUserIdByCognitoId,
     getMyProfile,
     ProfileNotFoundError,
+    recordLastSeen,
     updateUserLocale,
 } from '../../../../layers/aws/dynamodb/dynamo-entities/user';
 import {getCognitoUserAttributes} from "../../../../layers/aws/cognito";
@@ -88,6 +89,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
         } catch (e) {
             log.error({ err: e }, "In get-my-profile: claiming store invites failed");
         }
+        // W.1: last seen, for Admin › Users. Best effort, and never waited for.
+        recordLastSeen(userId).catch((e) => log.error({ err: e }, "In get-my-profile: last seen failed"));
         // Stores this user is a member of, with their role (progress.md 1.2)
         profile.stores = await listUserStores(userId);
 

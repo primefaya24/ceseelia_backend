@@ -14,7 +14,10 @@ import {
     ForgotPasswordCommandInput, ConfirmForgotPasswordCommand, ConfirmForgotPasswordCommandInput,
     AdminDeleteUserCommand,
     AdminGetUserCommand,
-    GetUserCommand
+    GetUserCommand,
+    ListUsersCommand,
+    ListUsersInGroupCommand,
+    UserType
 } from "@aws-sdk/client-cognito-identity-provider";
 import {appConstants} from "../../../constants";
 import {
@@ -306,4 +309,64 @@ export async function getCognitoUserAttributes(
         }
         throw e;
     }
+}
+
+/* W.1: a login in the user pool, as Admin › Users reads it. */
+export interface PoolUser {
+    sub: string;
+    email: string;
+    name: string;
+    /** "Google", "Facebook"…; "" = email and password. */
+    provider: string;
+    status: string;
+    enabled: boolean;
+    createdAt: number;
+}
+
+function toPoolUser(u: UserType): PoolUser {
+    const attrs: Record<string, string> = {};
+    for (const a of u.Attributes ?? []) {
+        if (a.Name) attrs[a.Name] = a.Value ?? "";
+    }
+    let provider = "";
+    try {
+        provider = String(JSON.parse(attrs["identities"] ?? "[]")[0]?.providerName ?? "");
+    } catch {
+        // unreadable identities: treat as an email login
+    }
+    return {
+        sub: attrs["sub"] ?? u.Username ?? "",
+        email: (attrs["email"] ?? "").trim().toLowerCase(),
+        name: (attrs["custom:userName"] ?? "").trim(),
+        provider,
+        status: String(u.UserStatus ?? ""),
+        enabled: u.Enabled !== false,
+        createdAt: u.UserCreateDate?.getTime() ?? 0,
+    };
+}
+
+/* W.1: every login in the pool (60 a page), also those who never confirmed their email. */
+export async function listPoolUsers(userPoolId: string = COGNITO_USER_POOL_ID): Promise<PoolUser[]> {
+    const out: PoolUser[] = [];
+    let PaginationToken: string | undefined;
+    do {
+        const res = await cognitoClient.send(new ListUsersCommand({ UserPoolId: userPoolId, Limit: 60, PaginationToken }));
+        out.push(...(res.Users ?? []).map(toPoolUser));
+        PaginationToken = res.PaginationToken;
+    } while (PaginationToken);
+    return out;
+}
+
+/* W.1: the subs of Ceseelia's own admins. */
+export async function listPoolAdminSubs(userPoolId: string = COGNITO_USER_POOL_ID): Promise<string[]> {
+    const out: string[] = [];
+    let NextToken: string | undefined;
+    do {
+        const res = await cognitoClient.send(
+            new ListUsersInGroupCommand({ UserPoolId: userPoolId, GroupName: appConstants.COGNITO_GROUP_ADMINS, Limit: 60, NextToken })
+        );
+        out.push(...(res.Users ?? []).map((u) => toPoolUser(u).sub));
+        NextToken = res.NextToken;
+    } while (NextToken);
+    return out;
 }

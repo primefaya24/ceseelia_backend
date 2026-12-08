@@ -46,6 +46,7 @@ import { reserveSlugPut, SlugTakenError, slugKey, transactionFailedAt } from "..
 import { newStoreMembershipItems } from "../membership";
 import { StorePlan } from "../../../../core/plans";
 import { TransactWriteCommandInput } from "@aws-sdk/lib-dynamodb";
+import { OWNER_RECORD, pastStoreKey } from "../owner-record";
 import { log } from "../../../../core/logger";
 
 // Initialize DynamoDB Document Client
@@ -1246,6 +1247,8 @@ export async function deleteStore(storeId: string): Promise<boolean> {
       // L.2: its pending AI check and its place in the admin queue of hidden items
       const itemId = r.sk.slice(appConstants.DYNAMO_ENTITY_ITEM.length + 1);
       keys.push(itemCheckKey(storeId, itemId), itemReviewKey(storeId, itemId));
+    } else if (r.sk.startsWith(OWNER_RECORD + "#")) {
+      keys.push(pastStoreKey(r.sk.slice(OWNER_RECORD.length + 1), storeId)); // W.2
     } else if (r.sk === DOMAIN_SK && typeof r.host === "string") {
       // 9.8 phase 2: its own domain's reservation and list entry; its CloudFront tenant goes too.
       keys.push(domainHostKey(r.host), domainIndexKey(storeId));

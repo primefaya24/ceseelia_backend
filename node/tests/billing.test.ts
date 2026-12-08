@@ -715,6 +715,11 @@ describe("deleting a store stops its subscription (P.5)", () => {
 
   it("cancels it first; if Stripe fails, nothing is deleted", async () => {
     withSettings({ subscription: record() });
+    // W.2: a store with paid orders is refused before its subscription is touched.
+    ddb.on(QueryCommand).resolves({ Items: [{ sk: "ORDER#1#A", storeOrderStatus: "PAID", storeOrderPaidAt: 1 }] });
+    expect((await del()).body.code).toBe("HAS_PAID_ORDERS");
+    expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+    ddb.on(QueryCommand).resolves({ Items: [] });
     expect((await del()).status).toBe(200);
     expect(stripe.subscriptions.cancel).toHaveBeenCalledWith("sub_1", { prorate: true });
     stripe.subscriptions.cancel.mockRejectedValueOnce(new Stripe.errors.StripeConnectionError({ message: "down" }));

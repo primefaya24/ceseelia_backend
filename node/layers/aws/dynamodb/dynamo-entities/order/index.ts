@@ -682,3 +682,32 @@ export async function listStatsOrders(
     cursor = page.next;
   }
 }
+
+/*
+ * W.2: does this store have orders that must be kept? PAID: at least one was paid (refunded ones
+ * included). PENDING: none paid, but a shopper may be paying right now. NONE: only never-paid ones.
+ */
+export type StoreOrdersState = "NONE" | "PENDING" | "PAID";
+export async function storeOrdersState(storeId: string): Promise<StoreOrdersState> {
+  let state: StoreOrdersState = "NONE";
+  let start: Record<string, unknown> | undefined;
+  do {
+    const res = await dynamoDbDocumentClient.send(
+      new QueryCommand({
+        TableName: TABLE,
+        KeyConditionExpression: "pk = :pk AND begins_with(sk, :order)",
+        ExpressionAttributeValues: { ":pk": storePk(storeId), ":order": `${ORDER}#` },
+        ProjectionExpression: "sk, storeOrderStatus, storeOrderPaidAt",
+        ConsistentRead: true,
+        ...(start ? { ExclusiveStartKey: start } : {}),
+      })
+    );
+    for (const o of res.Items ?? []) {
+      if (!String(o.sk).startsWith(`${ORDER}#`)) continue;
+      if (o.storeOrderStatus === "PENDING_PAYMENT") state = "PENDING";
+      else if (typeof o.storeOrderPaidAt === "number" || o.storeOrderStatus !== "CANCELLED") return "PAID";
+    }
+    start = res.LastEvaluatedKey;
+  } while (start);
+  return state;
+}

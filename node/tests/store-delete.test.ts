@@ -14,6 +14,7 @@ vi.mock("../layers/aws/cognito", () => ({ verifyCognitoAccessToken: vi.fn() }));
 
 import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { deleteStore } from "../layers/aws/dynamodb/dynamo-entities/store";
+import { storeOrdersState } from "../layers/aws/dynamodb/dynamo-entities/order";
 import { deleteS3Files } from "../layers/aws/s3";
 import { createApp } from "../app";
 
@@ -124,6 +125,35 @@ describe("DELETE /store/delete/:storeId", () => {
     const res = await del();
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ deleted: true });
+  });
+
+  it.each([
+    ["a paid order", [{ sk: "ORDER#1#A", storeOrderStatus: "COMPLETED", storeOrderPaidAt: 5 }], "HAS_PAID_ORDERS"],
+    ["a refunded order", [{ sk: "ORDER#1#A", storeOrderStatus: "REFUNDED", storeOrderPaidAt: 5 }], "HAS_PAID_ORDERS"],
+    ["a paid order after a pending one", [{ sk: "ORDER#1#A", storeOrderStatus: "PENDING_PAYMENT" }, { sk: "ORDER#2#B", storeOrderStatus: "PAID", storeOrderPaidAt: 5 }], "HAS_PAID_ORDERS"],
+    ["an order being paid", [{ sk: "ORDER#1#A", storeOrderStatus: "PENDING_PAYMENT" }], "ORDER_PENDING"],
+  ])("W.2: refuses a store with %s and deletes nothing", async (_name, orders, code) => {
+    vi.mocked(verifyCognitoAccessToken).mockResolvedValue({ sub: "a", "cognito:groups": ["Admins"] });
+    storeWith([{ sk: "SETTINGS" }, ...orders], { files: ["store/x/a.png"] });
+    const res = await del();
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe(code);
+    expect(ddb.commandCalls(DeleteCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0);
+    expect(s3.calls()).toHaveLength(0);
+  });
+
+  it("W.2: finds a paid order on a later page; never-paid orders don't block", async () => {
+    ddb.on(QueryCommand).resolvesOnce({ Items: [], LastEvaluatedKey: { pk: "x" } }).resolvesOnce({ Items: [{ sk: "ORDER#1#A", storeOrderStatus: "PAID" }] });
+    expect(await storeOrdersState(STORE)).toBe("PAID");
+    ddb.on(QueryCommand).resolves({ Items: [{ sk: "ORDER#1#A", storeOrderStatus: "CANCELLED" }] });
+    expect(await storeOrdersState(STORE)).toBe("NONE");
+  });
+
+  it("W.2: an owner record's pointer goes with the store", async () => {
+    storeWith([{ sk: "SETTINGS" }, { sk: "OWNER_RECORD#U9" }]);
+    await deleteStore(STORE);
+    expect(batchDeletedKeys()).toContainEqual({ pk: "USER#U9", sk: `PAST_STORE#${STORE}` });
   });
 
   it("404 when the store is already gone", async () => {
