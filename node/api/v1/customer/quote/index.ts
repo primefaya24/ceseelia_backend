@@ -20,6 +20,7 @@ import { getClientIp, isUlid, resolveCaProvinceFromGeo } from "../../../../layer
  * `postalCode` (checkout, 5.1): a delivery taxed on it, exactly as create-order will.
  * `address` { line1, city, region, postalCode, country } (checkout, W.4): for a delivery from a store
  * with local delivery, how far it is decides the fee. Looked up, never stored or logged.
+ * `shipTo` { country, region? } (checkout, W.5): the shipping zone, with `postalCode` in Canada.
  * Canadian tax on a delivery (QA Q.23) is an estimate for the province the shopper's IP is in
  * (geo-IP, never stored or logged), else the store's own; `taxRegion.estimated` says so. A VPN
  * only changes this estimate: the order is taxed on its delivery address at checkout (Stage 5).
@@ -73,6 +74,8 @@ function pureRequestParams(req: Request): boolean {
     b.lines.every(isLinePure) &&
     (b.postalCode === undefined || isString(b.postalCode)) &&
     (b.address === undefined || isAddressPure(b.address)) &&
+    (b.shipTo === undefined ||
+      (typeof b.shipTo === "object" && b.shipTo !== null && isString(b.shipTo.country) && (b.shipTo.region === undefined || isString(b.shipTo.region)))) &&
     (b.redeemRewards === undefined || typeof b.redeemRewards === "boolean")
   );
 }
@@ -96,7 +99,8 @@ function validRequestParams(req: Request): boolean {
     req.body.currency.length <= 3 &&
     cartLinesWithinLimits(req.body.lines) &&
     (req.body.postalCode === undefined || req.body.postalCode.trim().length <= MAX_LENGTH.postalCode) &&
-    (req.body.address === undefined || isAddressValid(req.body.address))
+    (req.body.address === undefined || isAddressValid(req.body.address)) &&
+    (req.body.shipTo === undefined || (req.body.shipTo.country.length === 2 && (req.body.shipTo.region ?? "").length <= MAX_LENGTH.region))
   );
 }
 
@@ -147,6 +151,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     const store = toPublicInventory(raw);
     const a = req.body.fulfilment === "DELIVERY" ? (req.body.address as AddressInput | undefined) : undefined;
     const distance = a ? await distanceForAddress(raw.settings.general, cleanDeliveryAddress(a), ip) : undefined;
+    const to = a ?? (req.body.shipTo as { country: string; region?: string } | undefined);
+    const postalCode = a?.postalCode ?? req.body.postalCode;
     const lines = (req.body.lines as QuoteLineInput[]).map((l) => ({
       itemId: l.itemId,
       quantity: l.quantity,
@@ -160,6 +166,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       locationProvince: ip ? resolveCaProvinceFromGeo(geoip.lookup(ip)) : null,
       ...(req.body.postalCode?.trim() ? { postalCode: req.body.postalCode.trim().toUpperCase() } : {}),
       ...(distance ? { distance } : {}),
+      ...(to ? { shipTo: { country: to.country, region: to.region, postalCode } } : {}),
       rewards: program && req.body.redeemRewards === true ? discountOf(program) : null,
     });
     res.send({ ...quote, rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });

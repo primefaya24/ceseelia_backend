@@ -775,7 +775,7 @@ export async function updateStoreCurrenciesIfUnchanged(
   currencies: StoreSettings["currencies"],
   deliveryFees?: StoreItemPrices,
   /** W.4: the other delivery amounts, when they moved too. */
-  more: Pick<StoreSettings["general"], "shippingFreeOver" | "localDelivery"> = {}
+  more: Pick<StoreSettings["general"], "shippingFreeOver" | "shippingZones" | "localDelivery"> = {}
 ): Promise<boolean> {
   const set = ["#c = :c"];
   const names: Record<string, string> = { "#c": "currencies" };

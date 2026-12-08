@@ -35,6 +35,7 @@ import {
   orderSessionParams,
 } from "../../../../layers/payments/order-checkout";
 import { PaymentsNotConfiguredError } from "../../../../layers/payments/stripe";
+import { DELIVERY_COUNTRIES } from "../../../../layers/core/shipping-zones/regions";
 import { inUnit } from "../../../../layers/core/local-delivery";
 import { distanceForAddress } from "../../../../layers/core/local-delivery/for-address";
 import { cartLinesWithinLimits, cleanDeliveryAddress, isLinePure } from "../quote";
@@ -74,8 +75,6 @@ import { log } from "../../../../layers/core/logger";
  *   - 503 PAYMENTS_NOT_CONFIGURED · 502 STRIPE_ERROR. 10 orders per IP per 10 minutes → 429.
  */
 export const createOrderLimit = createRateLimiter({ windowMs: 10 * 60_000, max: 10 });
-
-export const DELIVERY_COUNTRIES = ["CA", "US", "AU"] as const;
 
 export default function registerRoute(router: Router): void {
   router.post("/create-order", (req: Request, res: Response): void => {
@@ -221,10 +220,15 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       toPublicInventory(raw),
       (req.body.lines as QuoteLineInput[]).map((l) => ({ itemId: l.itemId, quantity: l.quantity, params: l.params ?? [] })),
       String(req.body.currency).toUpperCase(),
-      { fulfilment, ...(address ? { postalCode: address.postalCode } : {}), ...(distance ? { distance } : {}), rewards: spend ? discountOf(spend.program) : null }
+      { fulfilment, ...(address ? { postalCode: address.postalCode, shipTo: address } : {}), ...(distance ? { distance } : {}), rewards: spend ? discountOf(spend.program) : null }
     );
     if (!quote.ok || quote.error || quote.fulfilment !== fulfilment) {
       conflict(res, "CART_INVALID", quote.error?.message ?? "Some items in your cart can't be ordered.", { quote });
+      return;
+    }
+    // W.5: a fee that's still a guess is never charged (a province or state we don't know).
+    if (quote.delivery?.estimated) {
+      conflict(res, "CART_INVALID", "Check the province or state in your address.", { quote });
       return;
     }
     if (quote.totalMinor !== req.body.expectedTotalMinor) {

@@ -1,5 +1,7 @@
 import { CURRENCY_CODES, MAX_COUNT, MAX_LENGTH, NUMBER_RANGE } from "../../../constants/input-limits";
 import type { StoreItemPrices } from "../interfaces/store";
+import { ShippingZone, ShipTo, zonesFor, zonesInUse } from "../shipping-zones";
+import type { DeliveryCountry } from "../shipping-zones/regions";
 
 /*
  * Local delivery (progress.md W.4). Pure, no I/O. The merchant drops orders off themselves, within
@@ -32,6 +34,8 @@ export interface LocalDelivery {
   position?: [number, number];
   /** Nearest first. */
   bands: DeliveryBand[];
+  /** Public data only (W.5): the country it's in, so checkout offers the right ones. */
+  country?: DeliveryCountry;
 }
 
 /** How far the shopper's address is, or why that isn't known. Undefined = no address yet. */
@@ -90,7 +94,9 @@ export function isLocalDeliveryValid(v: unknown, mainCurrency: string | undefine
 
 /** What shoppers may see: the bands, never where the merchant starts from. */
 export function publicLocalDelivery(l: LocalDelivery): LocalDelivery {
-  return { enabled: l.enabled, unit: l.unit, startAddress: "", bands: l.enabled ? l.bands : [] };
+  // The three countries we deliver in: miles = US, south of the equator = Australia.
+  const country = l.unit === "mi" ? "US" : l.position && l.position[1] < 0 ? "AU" : "CA";
+  return { enabled: l.enabled, unit: l.unit, startAddress: "", bands: l.enabled ? l.bands : [], ...(l.enabled ? { country } : {}) };
 }
 
 export interface DeliveryOffer {
@@ -112,6 +118,8 @@ interface DeliverySettings {
   deliveryFees: StoreItemPrices;
   shippingFreeOver: StoreItemPrices;
   localDelivery: LocalDelivery | null;
+  shippingZones?: ShippingZone[];
+  taxMode?: string;
 }
 
 const amount = (m: StoreItemPrices | undefined, currency: string): number | null => {
@@ -120,7 +128,7 @@ const amount = (m: StoreItemPrices | undefined, currency: string): number | null
 };
 
 /* The delivery a store offers in `currency` for `goodsMinor` of items; null = none. */
-export function deliveryOffer(f: DeliverySettings, currency: string, goodsMinor: number, distance?: DeliveryDistance): DeliveryOffer | null {
+export function deliveryOffer(f: DeliverySettings, currency: string, goodsMinor: number, distance?: DeliveryDistance, to?: ShipTo): DeliveryOffer | null {
   const price = (fees: StoreItemPrices, freeOver: StoreItemPrices | undefined) => {
     const fee = amount(fees, currency);
     if (fee === null) return null;
@@ -128,21 +136,36 @@ export function deliveryOffer(f: DeliverySettings, currency: string, goodsMinor:
     const free = over !== null && over > 0 && goodsMinor >= over;
     return { fee: free ? 0 : fee, left: over !== null && over > 0 && fee > 0 && !free ? over - goodsMinor : 0 };
   };
-  const ship = f.deliveryEnabled ? price(f.deliveryFees, f.shippingFreeOver) : null;
+  // W.5: the zone the address is in; without zones, one flat fee everywhere.
+  const all = f.deliveryEnabled ? zonesInUse(f.shippingZones ?? [], f.taxMode) : [];
+  const offered = all.flatMap((z) => {
+    const p = price(z.fees, z.freeOver);
+    return p ? [{ ...z, ...p }] : [];
+  });
+  const match = offered.length > 0 ? zonesFor(offered, to) : null;
+  const ships = match ? match.zones : [f.deliveryEnabled && !f.shippingZones?.length ? price(f.deliveryFees, f.shippingFreeOver) : null].filter((p) => p !== null);
+  const ship = ships.length > 0 ? ships.reduce((a, b) => (b.fee < a.fee ? b : a)) : null;
+  const sure = match?.sure ?? true;
   const shipping = (extra: Partial<DeliveryOffer> = {}): DeliveryOffer | null =>
     ship && {
       feeMinor: ship.fee,
-      kind: "SHIPPING",
-      estimated: false,
-      ...(ship.left > 0 ? { toFree: { minor: ship.left, kind: "SHIPPING" as const } } : {}),
+      kind: sure ? "SHIPPING" : null,
+      estimated: !sure,
+      ...(sure && ship.left > 0 ? { toFree: { minor: ship.left, kind: "SHIPPING" as const } } : {}),
       ...extra,
     };
+  const cannot = (code: NonNullable<DeliveryOffer["error"]>["code"], message: string): DeliveryOffer => ({
+    feeMinor: 0,
+    kind: null,
+    estimated: false,
+    error: { code, message },
+  });
   const local = f.localDelivery?.enabled ? f.localDelivery : null;
   const bands = (local?.bands ?? []).flatMap((b) => {
     const p = price(b.fees, b.freeOver);
     return p ? [{ ...p, upTo: b.upTo }] : [];
   });
-  if (!local || bands.length === 0) return shipping();
+  if (!local || bands.length === 0) return match?.refused ? cannot("OUT_OF_AREA", match.refused) : shipping();
 
   const toFree = (b: (typeof bands)[number]) =>
     b.left > 0 ? { toFree: { minor: b.left, kind: "LOCAL" as const, upTo: b.upTo, unit: local.unit } } : {};
@@ -150,12 +173,6 @@ export function deliveryOffer(f: DeliverySettings, currency: string, goodsMinor:
     const feeMinor = Math.min(...bands.map((b) => b.fee), ...(ship ? [ship.fee] : []));
     return { feeMinor, kind: null, estimated: true, ...toFree(bands[0]) };
   }
-  const cannot = (code: NonNullable<DeliveryOffer["error"]>["code"], message: string): DeliveryOffer => ({
-    feeMinor: 0,
-    kind: null,
-    estimated: false,
-    error: { code, message },
-  });
   if ("problem" in distance) {
     if (ship) return shipping({ problem: distance.problem });
     return distance.problem === "NOT_FOUND"
@@ -165,5 +182,6 @@ export function deliveryOffer(f: DeliverySettings, currency: string, goodsMinor:
   const far = inUnit(distance.km, local.unit);
   const band = bands.find((b) => far <= b.upTo);
   if (band) return { feeMinor: band.fee, kind: "LOCAL", estimated: false, ...toFree(band) };
+  if (match?.refused) return cannot("OUT_OF_AREA", `${match.refused} Local delivery reaches ${bands[bands.length - 1].upTo} ${local.unit}.`);
   return shipping() ?? cannot("OUT_OF_AREA", `This store delivers up to ${bands[bands.length - 1].upTo} ${local.unit} away, and this address is farther.`);
 }

@@ -287,6 +287,20 @@ describe("quotes and orders", () => {
     expect((await quote({ address: "x" })).status).toBe(400);
   });
 
+  it("W.5: the quote and the order use the address's shipping zone; a guessed fee is never charged", async () => {
+    world({ localDelivery: undefined, deliveryEnabled: true, shippingZones: [{ country: "CA", regions: ["AB"], fees: { CAD: 1000 } }, { country: "US", regions: ["NY"], fees: { CAD: 2000 } }, { country: "US", regions: [], fees: { CAD: 3000 } }] });
+    expect((await quote()).body).toMatchObject({ deliveryMinor: 1000, delivery: { estimated: true } });
+    expect((await quote({ shipTo: { country: "CA" }, postalCode: "t9v 0w2" })).body).toMatchObject({ totalMinor: 2200, delivery: { kind: "SHIPPING", estimated: false } });
+    expect((await quote({ shipTo: { country: "CA", region: "AB" }, postalCode: "M5V 2T6" })).body.error.message).toContain("Ontario");
+    expect((await quote({ shipTo: { country: 1 } })).status).toBe(400);
+    const us = { ...ADDRESS, postalCode: "10118", country: "US" };
+    expect((await order(3300, { address: { ...us, region: "somewhere" } })).body.code).toBe("CART_INVALID");
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+    expect((await order(3300, { address: { ...us, region: "NY" } })).status).toBe(200);
+    expect((await order(2200)).status).toBe(200);
+    expect(places.calls()).toHaveLength(0);
+  });
+
   it("suggestions: real addresses only, details split into boxes, failures answer with nothing", async () => {
     places.on(AutocompleteCommand).resolves({ ResultItems: [{ PlaceId: "p1", PlaceType: "PointAddress", Title: "", Address: { Label: "350 5th Ave" } }, { PlaceId: "p2", PlaceType: "Street", Title: "", Address: { Label: "5th Ave" } }] } as never);
     expect((await call("/customer/address/suggest", { text: "350 5th", country: "US" })).body).toEqual({ suggestions: [{ id: "p1", label: "350 5th Ave" }] });

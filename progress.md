@@ -286,6 +286,10 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       Orders keep `storeOrderDeliveryKind` and, for LOCAL, the distance.
       **Before the prod push:** apply `iam/ceseelia-server-policy.json` to `CeseeliaServerRole`
       (`AddressLookups` is new), and get the owner's OK on the Privacy Policy's address lookup line.
+- [~] W.5 **Shipping zones (owner, 2026-12-08):** `general.shippingZones` = {country, regions, fees,
+      freeOver?} (`layers/core/shipping-zones`); no regions = the rest of that country; a place in no zone
+      isn't shipped to. Stores without zones keep the flat fee everywhere until the merchant edits shipping.
+      Canada's province comes from the postal code; the US and Australia use the state picked.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2305,6 +2309,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | W.5 shipping zones, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.4 local delivery by distance, free over an amount, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.3 parcel tracking on shipped deliveries, built and tested on dev; not in prod yet. |
 | 2026-12-08 | "Where sign-ups come from" moved from Admin › Overview to Admin › Users (owner). |

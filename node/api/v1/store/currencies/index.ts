@@ -24,7 +24,7 @@ import { StoreItem } from "../../../../layers/core/interfaces/store";
 /*
  * POST /store/currencies/main (store ADMINs, T.5)
  * Body: { storeId, currencyCode, mode: "KEEP_NUMBERS" | "CONVERT" }
- *   → 200 { currencies, deliveryFees, shippingFreeOver?, localDelivery? (W.4, when they moved), itemsUpdated }
+ *   → 200 { currencies, deliveryFees, shippingFreeOver?, localDelivery?, shippingZones? (W.4, W.5, when they moved), itemsUpdated }
  *
  * Makes `currencyCode` the store's main currency (rules in layers/core/fx/main-currency.ts).
  * Items first, each written only if unchanged since read (re-read and retried), then the
@@ -112,6 +112,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     const was = data.settings.general;
     const more = {
       ...(next.general?.shippingFreeOver !== was?.shippingFreeOver ? { shippingFreeOver: next.general.shippingFreeOver } : {}),
+      ...(next.general?.shippingZones !== was?.shippingZones ? { shippingZones: next.general.shippingZones } : {}),
       ...(next.general?.localDelivery !== was?.localDelivery ? { localDelivery: next.general.localDelivery } : {}),
     };
     if (!(await updateStoreCurrenciesIfUnchanged(storeId, data.settings.currencies, next.currencies, feesChanged ? fees : undefined, more))) {

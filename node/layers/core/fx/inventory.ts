@@ -33,8 +33,10 @@ export function withEffectiveDeliveryFees<S extends Pick<StoreSettings, "currenc
   const g = settings.general;
   const filled = (m: StoreItemPrices) => effectivePrices(m, settings.currencies, rates).prices as StoreItemPrices;
   const has = (m: StoreItemPrices | undefined): m is StoreItemPrices => !!m && Object.keys(m).length > 0;
+  const each = <T extends { fees: StoreItemPrices; freeOver?: StoreItemPrices }>(rows: T[]): T[] =>
+    rows.map((b) => ({ ...b, fees: filled(b.fees), ...(has(b.freeOver) ? { freeOver: filled(b.freeOver) } : {}) }));
   const local = g?.localDelivery;
-  if (!has(g?.deliveryFees) && !has(g?.shippingFreeOver) && !local) return settings;
+  if (!has(g?.deliveryFees) && !has(g?.shippingFreeOver) && !g?.shippingZones && !local) return settings;
   return {
     ...settings,
     general: {
@@ -42,14 +44,8 @@ export function withEffectiveDeliveryFees<S extends Pick<StoreSettings, "currenc
       ...(has(g?.deliveryFees) ? { deliveryFees: filled(g.deliveryFees) } : {}),
       ...(has(g?.shippingFreeOver) ? { shippingFreeOver: filled(g.shippingFreeOver) } : {}),
       // W.4: each band's fee and "free over".
-      ...(local
-        ? {
-            localDelivery: {
-              ...local,
-              bands: local.bands.map((b) => ({ ...b, fees: filled(b.fees), ...(has(b.freeOver) ? { freeOver: filled(b.freeOver) } : {}) })),
-            },
-          }
-        : {}),
+      ...(local ? { localDelivery: { ...local, bands: each(local.bands) } } : {}),
+      ...(g?.shippingZones ? { shippingZones: each(g.shippingZones) } : {}),
     },
   };
 }

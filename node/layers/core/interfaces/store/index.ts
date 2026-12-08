@@ -2,6 +2,7 @@
  * Merchant Join Requests
  */
 
+import { areShippingZonesValid, ShippingZone } from "../../shipping-zones";
 import { DeliveryKind, DistanceUnit, isLocalDeliveryValid, isMoneyMap, LocalDelivery } from "../../local-delivery";
 import { StoreOrderTracking, TrackingView, trackingView } from "../../tracking";
 import { CanadaTaxSettings, isCanadaTaxSettings } from "../../tax/canada";
@@ -174,6 +175,8 @@ export interface StoreSettings {
     deliveryFees?: StoreItemPrices;
     /** W.4: shipping is free once the items reach this (missing or 0 = never). */
     shippingFreeOver?: StoreItemPrices;
+    /** W.5: shipping fees by place. With any, the flat `deliveryFees` / `shippingFreeOver` aren't used. */
+    shippingZones?: ShippingZone[];
     /** W.4: deliveries the merchant makes, by distance. `deliveryEnabled` / `deliveryFees` are shipping. */
     localDelivery?: LocalDelivery;
     /**
@@ -688,6 +691,7 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.deliveryEnabled !== undefined && typeof g.deliveryEnabled !== "boolean") ||
     (g.deliveryFees !== undefined && !isObject(g.deliveryFees)) ||
     (g.shippingFreeOver !== undefined && !isObject(g.shippingFreeOver)) ||
+    (g.shippingZones !== undefined && !Array.isArray(g.shippingZones)) ||
     (g.localDelivery !== undefined && !isObject(g.localDelivery)) ||
     (g.taxMode !== undefined && typeof g.taxMode !== "string") ||
     (g.canadaTax !== undefined && !isObject(g.canadaTax)) ||
@@ -786,6 +790,7 @@ export function fulfilmentSettings(general: Partial<StoreSettings["general"]> | 
     deliveryEnabled: general?.deliveryEnabled ?? false,
     deliveryFees: (general?.deliveryFees ?? {}) as StoreItemPrices,
     shippingFreeOver: (general?.shippingFreeOver ?? {}) as StoreItemPrices,
+    shippingZones: general?.shippingZones ?? [],
     localDelivery: general?.localDelivery ?? null,
     taxMode: (general?.taxMode ?? "FLAT") as TaxMode,
     canadaTax: general?.canadaTax ?? null,
@@ -812,7 +817,8 @@ function isFulfilmentValid(s: StoreSettings): boolean {
   }
   // T.4f: a fee in the main currency; the others are converted from it unless set.
   const main = s.currencies.find((c) => c.currencyIsDefault)?.currencyCode ?? s.currencies[0]?.currencyCode;
-  if (f.deliveryEnabled && !Number.isInteger(f.deliveryFees[main as keyof StoreItemPrices])) {
+  if (!areShippingZonesValid(f.shippingZones, { enabled: f.deliveryEnabled, main, taxMode: f.taxMode })) return false;
+  if (f.deliveryEnabled && f.shippingZones.length === 0 && !Number.isInteger(f.deliveryFees[main as keyof StoreItemPrices])) {
     return false;
   }
   if (!isMoneyMap(f.shippingFreeOver)) return false;

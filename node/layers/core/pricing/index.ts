@@ -2,6 +2,7 @@ import { MAX_QUANTITY_PER_LINE } from "../../../constants/input-limits";
 import { AppliedFx, appliedFx, currentFxRates } from "../fx";
 import { DeliveryDistance, DeliveryOffer, deliveryOffer } from "../local-delivery";
 import type { RewardsDiscount } from "../rewards";
+import type { ShipTo } from "../shipping-zones";
 import {
   fulfilmentSettings,
   isItemHiddenByReview,
@@ -40,7 +41,7 @@ import { findVariant, hasVariants, isVariantParam, variantCombinations, variantK
  *   - Fulfilment (4.2): PICKUP or DELIVERY, whichever the store offers (pickup first by
  *     default). Delivery is charged only when some line can be bought. Its fee is the shipping fee,
  *     or with local delivery on (W.4) depends on how far the address is (`opts.distance`, worked
- *     out by the caller); until there is one, the cheapest it could be, marked `estimated`.
+ *     out by the caller), or with shipping zones (W.5) on where it is (`opts.shipTo`); until then, the cheapest it could be, marked `estimated`.
  *   - Tax (4.2): `taxPercent` of the goods after discount plus delivery, rounded half up once on
  *     the whole cart. With `pricesIncludeTax` it is the part of that amount that is tax
  *     (amount × r / (100 + r)) and adds nothing; otherwise it is added to the total.
@@ -282,6 +283,8 @@ export function priceLines(
     rewards?: RewardsDiscount | null;
     /** W.4: how far the delivery address is; undefined = no address yet. */
     distance?: DeliveryDistance;
+    /** W.5: where a delivery goes, for the shipping zone; undefined = not known yet. */
+    shipTo?: ShipTo;
   } = {}
 ): Quote {
   const f = fulfilmentSettings(store.settings.general);
@@ -404,7 +407,7 @@ export function priceLines(
   const discountMinor = valid.reduce((n, l) => n + l.discountMinor, 0);
 
   const goods = subtotalMinor - discountMinor;
-  const offer = deliveryOffer(f, currency, goods, opts.distance);
+  const offer = deliveryOffer(f, currency, goods, opts.distance, opts.shipTo);
   const fulfilmentOptions: Quote["fulfilmentOptions"] = [];
   if (f.pickupEnabled) fulfilmentOptions.push({ method: "PICKUP", feeMinor: 0 });
   if (offer) {
