@@ -151,7 +151,7 @@ export async function suggestAddresses(text: string, opts: { country?: string; n
 /* A picked suggestion's address, for the checkout's boxes. */
 export async function addressOfPlace(id: string): Promise<AddressInput | null> {
   count();
-  const a = (await places.send(new GetPlaceCommand({ PlaceId: id }))).Address;
+  const a = (await places.send(new GetPlaceCommand({ PlaceId: id, IntendedUse: "Storage" }))).Address;
   const country = a?.Country?.Code2 ?? "";
   if (!a?.Street || !COUNTRIES[country]) return null;
   return {

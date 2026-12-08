@@ -306,6 +306,8 @@ describe("quotes and orders", () => {
     expect((await call("/customer/address/suggest", { text: "350 5th", country: "US" })).body).toEqual({ suggestions: [{ id: "p1", label: "350 5th Ave" }] });
     places.on(GetPlaceCommand).resolves({ Address: { AddressNumber: "350", Street: "5th Ave", Locality: "Brooklyn", Region: { Code: "NY" }, PostalCode: "11215-2813", Country: { Code2: "US" } } } as never);
     expect((await call("/customer/address/details", { id: "p1" })).body.address).toEqual({ line1: "350 5th Ave", city: "Brooklyn", region: "NY", postalCode: "11215", country: "US" });
+    // Amazon's terms: an address we save (in the order) must be asked for as stored.
+    expect(places.commandCalls(GetPlaceCommand)[0].args[0].input.IntendedUse).toBe("Storage");
     places.on(AutocompleteCommand).rejects(new Error("down"));
     expect((await call("/customer/address/suggest", { text: "350 5th" })).body).toEqual({ suggestions: [] });
     expect((await call("/customer/address/suggest", { text: "35" })).status).toBe(400);
