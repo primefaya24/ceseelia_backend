@@ -14,6 +14,7 @@ import storeReviewsRouter from "./reviews";
 import storeMessagesRouter from "./messages";
 import registerDomainRoutes from "./domain";
 import registerCurrencyRoutes from "./currencies";
+import registerDeliveryRoutes from "./delivery";
 import route_create from './create/index';
 import route_delete from './delete/index';
 import route_get_header_strip_image_upload_url from './get-header-strip-image-upload-url/index';
@@ -36,6 +37,7 @@ route_get_promo_image_upload_urls(storeRouter);
 route_update_settings(storeRouter);
 route_update_info(storeRouter);
 route_overview(storeRouter); // L.6 Store Overview
+registerDeliveryRoutes(storeRouter); // W.4
 // Paths
 storeRouter.use("/category", storeCategoryRouter);
 storeRouter.use("/parameter", storeParameterRouter); // Stage R

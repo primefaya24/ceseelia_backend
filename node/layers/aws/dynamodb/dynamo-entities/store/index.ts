@@ -1,4 +1,5 @@
 // Imports
+import { publicLocalDelivery } from "../../../../core/local-delivery";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { normalizeRedemptionMethod } from "../../../../core/rewards";
 import {
@@ -772,7 +773,9 @@ export async function updateStoreCurrenciesIfUnchanged(
   storeId: string,
   before: StoreSettings["currencies"],
   currencies: StoreSettings["currencies"],
-  deliveryFees?: StoreItemPrices
+  deliveryFees?: StoreItemPrices,
+  /** W.4: the other delivery amounts, when they moved too. */
+  more: Pick<StoreSettings["general"], "shippingFreeOver" | "localDelivery"> = {}
 ): Promise<boolean> {
   const set = ["#c = :c"];
   const names: Record<string, string> = { "#c": "currencies" };
@@ -783,13 +786,19 @@ export async function updateStoreCurrenciesIfUnchanged(
     names["#df"] = "deliveryFees";
     values[":df"] = deliveryFees;
   }
+  for (const [i, [key, value]] of Object.entries(more).filter(([, v]) => v !== undefined).entries()) {
+    set.push(`#g.#m${i} = :m${i}`);
+    names["#g"] = "general";
+    names[`#m${i}`] = key;
+    values[`:m${i}`] = value;
+  }
   try {
     await dynamoDbDocumentClient.send(
       new UpdateCommand({
         TableName: DEFAULT_TABLE_NAME,
         Key: storeKey(storeId, appConstants.DYNAMO_ENTITY_SETTINGS),
         UpdateExpression: "SET " + set.join(", "),
-        ConditionExpression: "attribute_exists(pk) AND #c = :oc" + (deliveryFees ? " AND attribute_exists(#g)" : ""),
+        ConditionExpression: "attribute_exists(pk) AND #c = :oc" + (names["#g"] ? " AND attribute_exists(#g)" : ""),
         ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,
       })
@@ -1084,8 +1093,11 @@ export function toPublicSettings(settings: StoreSettings): StoreSettings {
   const info = settings.storeInfo ?? initStoreSettings().storeInfo;
   const { contactFormAvailable: _ignored, emailOrderAlerts: _alerts, emailMessageAlerts: _msgAlerts, ...rest } = info;
   const { lifecycle, subscription: _s, billingCheckout: _c, ...others } = settings;
+  const local = settings.general?.localDelivery;
   return {
     ...others,
+    // W.4: shoppers never see where the merchant starts from (often their home).
+    ...(local ? { general: { ...settings.general, localDelivery: publicLocalDelivery(local) } } : {}),
     paymentsEnabled: settings.payments?.chargesEnabled === true,
     storeStatus: normalizeStoreLifecycle(lifecycle).status,
     storeInfo: {

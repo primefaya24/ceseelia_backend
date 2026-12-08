@@ -65,6 +65,20 @@
       "Resource": "arn:aws:ses:us-east-1:258084617016:identity/ceseelia.com"
     },
     {
+      "Sid": "AddressLookups",
+      "Effect": "Allow",
+      "Action": [
+        "geo-places:Geocode",
+        "geo-places:Autocomplete",
+        "geo-places:GetPlace",
+        "geo-routes:CalculateRouteMatrix"
+      ],
+      "Resource": [
+        "arn:aws:geo-places:us-east-1::provider/default",
+        "arn:aws:geo-routes:us-east-1::provider/default"
+      ]
+    },
+    {
       "Sid": "ApiLogsProd",
       "Effect": "Allow",
       "Action": [

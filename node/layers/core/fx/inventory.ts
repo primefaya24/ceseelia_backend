@@ -30,10 +30,26 @@ export function withEffectiveDeliveryFees<S extends Pick<StoreSettings, "currenc
   settings: S,
   rates: FxRates | null
 ): S {
-  const fees = settings.general?.deliveryFees;
-  if (!fees || Object.keys(fees).length === 0) return settings;
+  const g = settings.general;
+  const filled = (m: StoreItemPrices) => effectivePrices(m, settings.currencies, rates).prices as StoreItemPrices;
+  const has = (m: StoreItemPrices | undefined): m is StoreItemPrices => !!m && Object.keys(m).length > 0;
+  const local = g?.localDelivery;
+  if (!has(g?.deliveryFees) && !has(g?.shippingFreeOver) && !local) return settings;
   return {
     ...settings,
-    general: { ...settings.general, deliveryFees: effectivePrices(fees, settings.currencies, rates).prices as StoreItemPrices },
+    general: {
+      ...g,
+      ...(has(g?.deliveryFees) ? { deliveryFees: filled(g.deliveryFees) } : {}),
+      ...(has(g?.shippingFreeOver) ? { shippingFreeOver: filled(g.shippingFreeOver) } : {}),
+      // W.4: each band's fee and "free over".
+      ...(local
+        ? {
+            localDelivery: {
+              ...local,
+              bands: local.bands.map((b) => ({ ...b, fees: filled(b.fees), ...(has(b.freeOver) ? { freeOver: filled(b.freeOver) } : {}) })),
+            },
+          }
+        : {}),
+    },
   };
 }

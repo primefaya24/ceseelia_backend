@@ -24,7 +24,7 @@ import { StoreItem } from "../../../../layers/core/interfaces/store";
 /*
  * POST /store/currencies/main (store ADMINs, T.5)
  * Body: { storeId, currencyCode, mode: "KEEP_NUMBERS" | "CONVERT" }
- *   → 200 { currencies, deliveryFees, itemsUpdated }
+ *   → 200 { currencies, deliveryFees, shippingFreeOver?, localDelivery? (W.4, when they moved), itemsUpdated }
  *
  * Makes `currencyCode` the store's main currency (rules in layers/core/fx/main-currency.ts).
  * Items first, each written only if unchanged since read (re-read and retried), then the
@@ -109,7 +109,12 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     }
     const fees = next.general?.deliveryFees;
     const feesChanged = fees !== data.settings.general?.deliveryFees;
-    if (!(await updateStoreCurrenciesIfUnchanged(storeId, data.settings.currencies, next.currencies, feesChanged ? fees : undefined))) {
+    const was = data.settings.general;
+    const more = {
+      ...(next.general?.shippingFreeOver !== was?.shippingFreeOver ? { shippingFreeOver: next.general.shippingFreeOver } : {}),
+      ...(next.general?.localDelivery !== was?.localDelivery ? { localDelivery: next.general.localDelivery } : {}),
+    };
+    if (!(await updateStoreCurrenciesIfUnchanged(storeId, data.settings.currencies, next.currencies, feesChanged ? fees : undefined, more))) {
       res.status(appConstants.HTTP_STATUS_CODE_CONFLICT).send({
         message: "The store's currencies changed meanwhile. Please reload and try again.",
         code: "SETTINGS_CHANGED",
@@ -117,7 +122,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       return;
     }
     log.info({ storeId, from, to, mode, items: updated }, "[currencies] main currency changed");
-    res.send({ currencies: next.currencies, deliveryFees: fees ?? {}, itemsUpdated: updated });
+    res.send({ currencies: next.currencies, deliveryFees: fees ?? {}, ...more, itemsUpdated: updated });
   } catch (e) {
     log.error({ err: e }, "In store/currencies/main");
     res

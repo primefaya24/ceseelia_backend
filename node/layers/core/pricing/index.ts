@@ -1,5 +1,6 @@
 import { MAX_QUANTITY_PER_LINE } from "../../../constants/input-limits";
 import { AppliedFx, appliedFx, currentFxRates } from "../fx";
+import { DeliveryDistance, DeliveryOffer, deliveryOffer } from "../local-delivery";
 import type { RewardsDiscount } from "../rewards";
 import {
   fulfilmentSettings,
@@ -37,7 +38,9 @@ import { findVariant, hasVariants, isVariantParam, variantCombinations, variantK
  *     combination's: lines of the same combination share its stock, other combinations have
  *     their own. A combination that isn't sold is OPTION_UNAVAILABLE.
  *   - Fulfilment (4.2): PICKUP or DELIVERY, whichever the store offers (pickup first by
- *     default). Delivery is a flat fee per currency, charged only when some line can be bought.
+ *     default). Delivery is charged only when some line can be bought. Its fee is the shipping fee,
+ *     or with local delivery on (W.4) depends on how far the address is (`opts.distance`, worked
+ *     out by the caller); until there is one, the cheapest it could be, marked `estimated`.
  *   - Tax (4.2): `taxPercent` of the goods after discount plus delivery, rounded half up once on
  *     the whole cart. With `pricesIncludeTax` it is the part of that amount that is tax
  *     (amount × r / (100 + r)) and adds nothing; otherwise it is added to the total.
@@ -108,7 +111,10 @@ export interface TaxLine {
 export type QuoteErrorCode =
   | "CURRENCY_NOT_OFFERED"
   | "FULFILMENT_UNAVAILABLE"
-  | "INVALID_POSTAL_CODE";
+  | "INVALID_POSTAL_CODE"
+  | "OUT_OF_AREA"
+  | "ADDRESS_NOT_FOUND"
+  | "DISTANCE_UNAVAILABLE";
 
 export interface Quote {
   currency: string;
@@ -118,10 +124,13 @@ export interface Quote {
   /** One rewards reward taken off the items (L.7), after `discountMinor`, before tax; 0 if none. */
   rewardsMinor: number;
   /** What the shopper can choose, with the fee in this currency. */
-  fulfilmentOptions: { method: Fulfilment; feeMinor: number }[];
+  /** W.4: `estimated`: the fee is the lowest it could be; `unavailable`: not to this address. */
+  fulfilmentOptions: { method: Fulfilment; feeMinor: number; estimated?: true; unavailable?: true }[];
   /** The one priced (the shopper's choice, else the first option); null if none is available. */
   fulfilment: Fulfilment | null;
   deliveryMinor: number;
+  /** W.4: how a delivery gets there and what free delivery takes; only when DELIVERY is priced. */
+  delivery?: Pick<DeliveryOffer, "kind" | "estimated" | "problem" | "toFree">;
   /** The sum of the tax parts' percents. */
   taxPercent: number;
   pricesIncludeTax: boolean;
@@ -271,6 +280,8 @@ export function priceLines(
     locationProvince?: CaProvince | null;
     /** A rewards reward to take off (L.7); the caller checks the shopper may spend it. */
     rewards?: RewardsDiscount | null;
+    /** W.4: how far the delivery address is; undefined = no address yet. */
+    distance?: DeliveryDistance;
   } = {}
 ): Quote {
   const f = fulfilmentSettings(store.settings.general);
@@ -293,12 +304,6 @@ export function priceLines(
       ok: false,
       error: { code: "CURRENCY_NOT_OFFERED", message: `This store doesn't sell in ${currency}.` },
     };
-  }
-  const deliveryFee = f.deliveryFees[currency as keyof typeof f.deliveryFees];
-  const fulfilmentOptions: Quote["fulfilmentOptions"] = [];
-  if (f.pickupEnabled) fulfilmentOptions.push({ method: "PICKUP", feeMinor: 0 });
-  if (f.deliveryEnabled && Number.isInteger(deliveryFee)) {
-    fulfilmentOptions.push({ method: "DELIVERY", feeMinor: deliveryFee as number });
   }
   const items = new Map(store.items.map((i) => [i.storeItemId, i]));
   const categories = new Map(store.categories.map((c) => [c.storeCategoriyId, c]));
@@ -398,10 +403,23 @@ export function priceLines(
   const subtotalMinor = valid.reduce((n, l) => n + l.subtotalMinor, 0);
   const discountMinor = valid.reduce((n, l) => n + l.discountMinor, 0);
 
+  const goods = subtotalMinor - discountMinor;
+  const offer = deliveryOffer(f, currency, goods, opts.distance);
+  const fulfilmentOptions: Quote["fulfilmentOptions"] = [];
+  if (f.pickupEnabled) fulfilmentOptions.push({ method: "PICKUP", feeMinor: 0 });
+  if (offer) {
+    fulfilmentOptions.push({
+      method: "DELIVERY",
+      feeMinor: offer.feeMinor,
+      ...(offer.estimated ? { estimated: true as const } : {}),
+      ...(offer.error ? { unavailable: true as const } : {}),
+    });
+  }
+
   const wanted = opts.fulfilment ?? fulfilmentOptions[0]?.method;
   const chosen = fulfilmentOptions.find((o) => o.method === wanted) ?? null;
   const deliveryMinor = chosen && valid.length > 0 ? chosen.feeMinor : 0;
-  const goods = subtotalMinor - discountMinor;
+  const delivering = chosen?.method === "DELIVERY" ? offer : null;
   // L.7: never more than the items; the percent is of the items after their discounts.
   const rewardsMinor = !opts.rewards || valid.length === 0
     ? 0
@@ -409,7 +427,7 @@ export function priceLines(
   const taxable = goods - rewardsMinor + deliveryMinor;
   const tax = taxFor(f, chosen?.method ?? null, taxable, opts.postalCode, opts.locationProvince ?? null);
   const error: Quote["error"] = chosen
-    ? tax.error
+    ? (tax.error ?? delivering?.error ?? null)
     : {
         code: "FULFILMENT_UNAVAILABLE",
         message: wanted === "DELIVERY" ? `This store doesn't deliver in ${currency}.` : "This store doesn't offer pickup.",
@@ -423,6 +441,16 @@ export function priceLines(
     fulfilmentOptions,
     fulfilment: chosen?.method ?? null,
     deliveryMinor,
+    ...(delivering
+      ? {
+          delivery: {
+            kind: delivering.kind,
+            estimated: delivering.estimated,
+            ...(delivering.problem ? { problem: delivering.problem } : {}),
+            ...(delivering.toFree && valid.length > 0 ? { toFree: delivering.toFree } : {}),
+          },
+        }
+      : {}),
     taxPercent: tax.percent,
     pricesIncludeTax: tax.included,
     taxLines: tax.lines,

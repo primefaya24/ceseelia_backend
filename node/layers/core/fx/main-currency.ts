@@ -84,11 +84,29 @@ export function moveSettings(
     ...c,
     currencyIsDefault: c.currencyCode === to,
   }));
-  const fees = settings.general?.deliveryFees;
-  const moved = from && fees ? movePrices(fees, from, to, mode, rates, roundingFor(settings.currencies, to)) : null;
+  const g = settings.general;
+  const move = (m: StoreItemPrices | undefined) =>
+    from && m ? (movePrices(m, from, to, mode, rates, roundingFor(settings.currencies, to)) as StoreItemPrices | null) : null;
+  const fees = move(g?.deliveryFees);
+  const freeOver = move(g?.shippingFreeOver);
+  // W.4: local delivery's bands; the same object when nothing moves.
+  const bands = g?.localDelivery?.bands.map((b) => {
+    const f = move(b.fees);
+    const o = move(b.freeOver);
+    return f || o ? { ...b, ...(f ? { fees: f } : {}), ...(o ? { freeOver: o } : {}) } : b;
+  });
+  const local = g?.localDelivery && bands?.some((b, i) => b !== g.localDelivery?.bands[i]) ? { ...g.localDelivery, bands } : null;
   return {
     currencies,
-    general: moved ? { ...settings.general, deliveryFees: moved as StoreItemPrices } : settings.general,
+    general:
+      fees || freeOver || local
+        ? {
+            ...g,
+            ...(fees ? { deliveryFees: fees } : {}),
+            ...(freeOver ? { shippingFreeOver: freeOver } : {}),
+            ...(local ? { localDelivery: local } : {}),
+          }
+        : g,
   };
 }
 

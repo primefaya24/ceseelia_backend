@@ -279,6 +279,13 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       or remove it later from the order (no new email). BE `layers/core/tracking`,
       `PUT /store/orders/update-tracking`. _On dev; waiting for the owner's QA (try each carrier's
       link with a real number) before prod._
+- [~] W.4 **Local delivery by distance (owner, 2026-12-08):** `general.localDelivery` = start address
+      (private) and 1-10 bands {upTo, fees, freeOver?}; `general.shippingFreeOver`. The old delivery
+      settings are now Shipping. Driving distance from Amazon Location (`layers/aws/location`): past the
+      last band, or an address it can't place, ships if shipping is on, else the order is refused.
+      Orders keep `storeOrderDeliveryKind` and, for LOCAL, the distance.
+      **Before the prod push:** apply `iam/ceseelia-server-policy.json` to `CeseeliaServerRole`
+      (`AddressLookups` is new), and get the owner's OK on the Privacy Policy's address lookup line.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2298,6 +2305,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | W.4 local delivery by distance, free over an amount, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.3 parcel tracking on shipped deliveries, built and tested on dev; not in prod yet. |
 | 2026-12-08 | "Where sign-ups come from" moved from Admin › Overview to Admin › Users (owner). |
 | 2026-12-08 | W.1 Admin › Users and W.2 record keeping built and tested; owner approved dev and prod. The prod server role gets `cognito-idp:ListUsers` and `ListUsersInGroup`. |

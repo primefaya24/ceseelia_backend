@@ -70,6 +70,8 @@ export const NUMBER_RANGE = {
   salesCommissionMinor: { min: 0, max: 100_000 },
   // Percentage commission in basis points (5.1b): 0–30%
   commissionPercentBps: { min: 0, max: 3_000 },
+  // W.4: how far a local delivery band reaches, in km or miles
+  deliveryDistance: { min: 1, max: 500 },
 } as const;
 
 /* Max list sizes. The webapp has no caps of its own yet; these are generous. */
@@ -87,6 +89,8 @@ export const MAX_COUNT = {
   currencies: 3,
   // A quote's lines (4.3); the webapp's cart holds at most the same 50
   cartLines: 50,
+  // W.4: local delivery distance bands
+  deliveryBands: 10,
 } as const;
 
 /* Currencies a store may use. Matches STORE_CURRENCY_CODE in both repos. */

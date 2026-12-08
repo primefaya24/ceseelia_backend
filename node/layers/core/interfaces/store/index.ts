@@ -2,6 +2,7 @@
  * Merchant Join Requests
  */
 
+import { DeliveryKind, DistanceUnit, isLocalDeliveryValid, isMoneyMap, LocalDelivery } from "../../local-delivery";
 import { StoreOrderTracking, TrackingView, trackingView } from "../../tracking";
 import { CanadaTaxSettings, isCanadaTaxSettings } from "../../tax/canada";
 import { CurrencyRounding, isCurrencyRounding } from "../../fx";
@@ -169,8 +170,12 @@ export interface StoreSettings {
     pricesIncludeTax?: boolean;
     pickupEnabled?: boolean;
     deliveryEnabled?: boolean;
-    /** Flat delivery fee per currency, minor units, like item prices (0 = free). */
+    /** Flat shipping fee per currency, minor units, like item prices (0 = free). */
     deliveryFees?: StoreItemPrices;
+    /** W.4: shipping is free once the items reach this (missing or 0 = never). */
+    shippingFreeOver?: StoreItemPrices;
+    /** W.4: deliveries the merchant makes, by distance. `deliveryEnabled` / `deliveryFees` are shipping. */
+    localDelivery?: LocalDelivery;
     /**
      * Tax mode (4.4). FLAT (default): `taxPercent` on every order. CANADA: GST/HST/PST/QST by
      * province from `canadaTax` and the rates in `layers/core/tax/canada.ts`; `taxPercent` and
@@ -682,6 +687,8 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.pickupEnabled !== undefined && typeof g.pickupEnabled !== "boolean") ||
     (g.deliveryEnabled !== undefined && typeof g.deliveryEnabled !== "boolean") ||
     (g.deliveryFees !== undefined && !isObject(g.deliveryFees)) ||
+    (g.shippingFreeOver !== undefined && !isObject(g.shippingFreeOver)) ||
+    (g.localDelivery !== undefined && !isObject(g.localDelivery)) ||
     (g.taxMode !== undefined && typeof g.taxMode !== "string") ||
     (g.canadaTax !== undefined && !isObject(g.canadaTax)) ||
     (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean")
@@ -778,6 +785,8 @@ export function fulfilmentSettings(general: Partial<StoreSettings["general"]> | 
     pickupEnabled: general?.pickupEnabled ?? true,
     deliveryEnabled: general?.deliveryEnabled ?? false,
     deliveryFees: (general?.deliveryFees ?? {}) as StoreItemPrices,
+    shippingFreeOver: (general?.shippingFreeOver ?? {}) as StoreItemPrices,
+    localDelivery: general?.localDelivery ?? null,
     taxMode: (general?.taxMode ?? "FLAT") as TaxMode,
     canadaTax: general?.canadaTax ?? null,
     taxReviewed: general?.taxReviewed === true,
@@ -796,7 +805,7 @@ function isFulfilmentValid(s: StoreSettings): boolean {
   // Canada mode (4.4): a known home province, registrations only in provinces that have their
   // own sales tax, and prices shown before tax.
   if (f.taxMode === "CANADA" && (!isCanadaTaxSettings(f.canadaTax) || f.pricesIncludeTax)) return false;
-  if (!f.pickupEnabled && !f.deliveryEnabled) return false;
+  if (!f.pickupEnabled && !f.deliveryEnabled && !f.localDelivery?.enabled) return false;
   for (const [code, fee] of Object.entries(f.deliveryFees)) {
     if (!(CURRENCY_CODES as readonly string[]).includes(code)) return false;
     if (!Number.isInteger(fee) || !isInRange(fee as number, NUMBER_RANGE.priceMinor)) return false;
@@ -806,7 +815,8 @@ function isFulfilmentValid(s: StoreSettings): boolean {
   if (f.deliveryEnabled && !Number.isInteger(f.deliveryFees[main as keyof StoreItemPrices])) {
     return false;
   }
-  return true;
+  if (!isMoneyMap(f.shippingFreeOver)) return false;
+  return f.localDelivery === null || isLocalDeliveryValid(f.localDelivery, main);
 }
 
 /*
@@ -1414,6 +1424,10 @@ export interface StoreOrder {
   storeOrderFailedRefunds?: StoreOrderFailedRefund[];
   /** W.3: a shipped delivery's parcel tracking, if the merchant gave it. */
   storeOrderTracking?: StoreOrderTracking;
+  /** W.4: a delivery the merchant drops off (LOCAL) or ships. Missing on older deliveries = shipped. */
+  storeOrderDeliveryKind?: DeliveryKind;
+  /** W.4: LOCAL only: the drive from the start address. Never shown to the shopper. */
+  storeOrderDistance?: { value: number; unit: DistanceUnit };
 }
 
 export interface StoreOrderFailedRefund {
@@ -1478,6 +1492,8 @@ export interface MerchantOrderSummary {
   status: StoreOrderStatus;
   cancelReason: StoreOrderCancelReason | null;
   type: StoreOrderType;
+  /** W.4: set on deliveries that have it. */
+  deliveryKind?: DeliveryKind;
   currency: string;
   customerName: string;
   itemCount: number;
@@ -1503,6 +1519,7 @@ export function merchantOrderSummary(o: StoreOrder): MerchantOrderSummary {
     status: o.storeOrderStatus,
     cancelReason: o.storeOrderCancelReason ?? null,
     type: o.storeOrderType,
+    ...(o.storeOrderDeliveryKind ? { deliveryKind: o.storeOrderDeliveryKind } : {}),
     currency: o.storeOrderCurrency,
     customerName: o.storeOrderCustomer?.name ?? "",
     itemCount: (o.storeOrderLines ?? []).reduce((n, l) => n + l.quantity, 0),

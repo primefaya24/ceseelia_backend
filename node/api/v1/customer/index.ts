@@ -22,5 +22,8 @@ route_rewards(customerRouter);
 import route_messages from './messages/index';
 route_messages(customerRouter); // L.10
 
+import route_address from './address/index';
+route_address(customerRouter); // W.4
+
 // Export Router
 export default customerRouter;

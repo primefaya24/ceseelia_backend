@@ -49,6 +49,7 @@ export function shopperOrderView(o: StoreOrder, store: { storeName: string; stor
     status: o.storeOrderStatus,
     cancelReason: o.storeOrderCancelReason ?? null,
     type: o.storeOrderType,
+    ...(o.storeOrderDeliveryKind ? { deliveryKind: o.storeOrderDeliveryKind } : {}), // W.4
     currency: o.storeOrderCurrency,
     customer: o.storeOrderCustomer,
     address: o.storeOrderAddress,

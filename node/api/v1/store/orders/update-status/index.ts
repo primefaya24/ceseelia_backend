@@ -87,7 +87,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     const auth = getAuth(res);
     const by = auth.isAdmin ? "ADMIN" : (auth.userId ?? auth.cognitoId);
     const now = Date.now();
-    const input = cleanTracking(req.body.tracking);
+    // W.4: nothing to track on a delivery the merchant drops off.
+    const input = order.storeOrderDeliveryKind === "LOCAL" ? null : cleanTracking(req.body.tracking);
     const tracking = input ? { ...input, at: now, by } : undefined;
     if (!(await updateOrderStatus(order, from, to, by, now, tracking))) {
       const current = await getOrderById(orderId);

@@ -35,7 +35,9 @@ import {
   orderSessionParams,
 } from "../../../../layers/payments/order-checkout";
 import { PaymentsNotConfiguredError } from "../../../../layers/payments/stripe";
-import { cartLinesWithinLimits, isLinePure } from "../quote";
+import { inUnit } from "../../../../layers/core/local-delivery";
+import { distanceForAddress } from "../../../../layers/core/local-delivery/for-address";
+import { cartLinesWithinLimits, cleanDeliveryAddress, isLinePure } from "../quote";
 import { log } from "../../../../layers/core/logger";
 
 /*
@@ -60,7 +62,7 @@ import { log } from "../../../../layers/core/logger";
  *
  *   - 409 PAYMENTS_UNAVAILABLE: the store can't take payments (no Stripe account or charges off).
  *   - 409 CART_INVALID { quote }: a line can't be bought, or the fulfilment / currency / postal
- *     code isn't accepted (the quote says what).
+ *     code isn't accepted, or the store doesn't deliver to the address (W.4) (the quote says what).
  *   - 409 PRICE_CHANGED { quote }: the server's total differs from `expectedTotalMinor`; the
  *     shopper sees the new total before paying.
  *   - 409 BELOW_MINIMUM: Stripe can't charge under 0.50.
@@ -151,6 +153,8 @@ function cleanAddress(a: Record<string, string>): StoreOrderAddress {
   };
 }
 
+const distanceIn = (km: number, unit: "km" | "mi") => ({ value: inUnit(km, unit), unit });
+
 const conflict = (res: Response, code: string, message: string, extra: object = {}) =>
   res.status(appConstants.HTTP_STATUS_CODE_CONFLICT).send({ code, message, ...extra });
 
@@ -211,11 +215,13 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       spend = { customerId: session.customerId, points: program.cost, program };
     }
 
+    // W.4: with local delivery on, the address decides between it (and its fee) and shipping.
+    const distance = address ? await distanceForAddress(raw.settings.general, cleanDeliveryAddress(address), ip) : undefined;
     const quote: Quote = priceLines(
       toPublicInventory(raw),
       (req.body.lines as QuoteLineInput[]).map((l) => ({ itemId: l.itemId, quantity: l.quantity, params: l.params ?? [] })),
       String(req.body.currency).toUpperCase(),
-      { fulfilment, ...(address ? { postalCode: address.postalCode } : {}), rewards: spend ? discountOf(spend.program) : null }
+      { fulfilment, ...(address ? { postalCode: address.postalCode } : {}), ...(distance ? { distance } : {}), rewards: spend ? discountOf(spend.program) : null }
     );
     if (!quote.ok || quote.error || quote.fulfilment !== fulfilment) {
       conflict(res, "CART_INVALID", quote.error?.message ?? "Some items in your cart can't be ordered.", { quote });
@@ -291,6 +297,10 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
           }
         : {}),
       storeOrderDeliveryMinor: quote.deliveryMinor,
+      ...(quote.delivery?.kind ? { storeOrderDeliveryKind: quote.delivery.kind } : {}),
+      ...(quote.delivery?.kind === "LOCAL" && distance && "km" in distance
+        ? { storeOrderDistance: distanceIn(distance.km, raw.settings.general.localDelivery?.unit ?? "km") }
+        : {}),
       storeOrderTaxMinor: quote.taxMinor,
       storeOrderTaxLines: quote.taxLines,
       storeOrderTaxRegion: quote.taxRegion,

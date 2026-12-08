@@ -13,7 +13,7 @@ import { log } from "../../../../../layers/core/logger";
  *
  * Adds, corrects or (null) removes the tracking of a delivery that's already Shipped or Completed;
  * marking it shipped can set it too (update-status). The shopper's order page shows it; no email.
- *   - 409 NOT_SHIPPED { order }: a pickup, or not shipped (or refunded meanwhile).
+ *   - 409 NOT_SHIPPED { order }: a pickup, a local delivery (W.4), or not shipped (or refunded meanwhile).
  *   - 404 ORDER_NOT_FOUND (also another store's order).
  */
 export default function registerRoute(router: Router): void {
@@ -52,7 +52,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     const input = cleanTracking(req.body.tracking);
     const now = Date.now();
     const tracking = input ? { ...input, at: now, by: auth.isAdmin ? "ADMIN" : (auth.userId ?? auth.cognitoId) } : null;
-    const saved = order.storeOrderType === "DELIVERY" && (await updateOrderTracking(order, tracking, now));
+    const saved = order.storeOrderType === "DELIVERY" && order.storeOrderDeliveryKind !== "LOCAL" && (await updateOrderTracking(order, tracking, now));
     const current = (await getOrderById(orderId)) ?? order;
     if (!saved) {
       res.status(appConstants.HTTP_STATUS_CODE_CONFLICT).send({

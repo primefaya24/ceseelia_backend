@@ -133,15 +133,17 @@ export function statusEmailFor(o: Pick<StoreOrder, "storeOrderType">, to: StoreO
 
 export function statusEmail(o: StoreOrder, store: EmailStore, kind: "READY" | "SHIPPED", orderUrl: string): RenderedEmail {
   const ready = kind === "READY";
+  // W.4: a delivery the merchant drops off.
+  const way = o.storeOrderDeliveryKind === "LOCAL" ? "out for delivery" : "on its way";
   return {
-    subject: ready ? `Your order ${o.storeOrderCode} is ready for pickup` : `Your order ${o.storeOrderCode} is on its way`,
+    subject: ready ? `Your order ${o.storeOrderCode} is ready for pickup` : `Your order ${o.storeOrderCode} is ${way}`,
     html: layout(
-      ready ? "Your order is ready for pickup" : "Your order is on its way",
+      ready ? "Your order is ready for pickup" : `Your order is ${way}`,
       [
         p(
           ready
             ? `<strong>${e(store.storeName)}</strong> has order <strong>${e(o.storeOrderCode)}</strong> ready for you${store.pickupAddress ? ` at ${e(store.pickupAddress)}` : ""}. Mention the code when you pick it up.`
-            : `<strong>${e(store.storeName)}</strong> has sent order <strong>${e(o.storeOrderCode)}</strong>.`
+            : `<strong>${e(store.storeName)}</strong> ${o.storeOrderDeliveryKind === "LOCAL" ? "is on the way with" : "has sent"} order <strong>${e(o.storeOrderCode)}</strong>.`
         ),
         ready ? "" : trackingBlock(o),
         linesTable(o, false),

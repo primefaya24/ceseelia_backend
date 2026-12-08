@@ -326,6 +326,8 @@ describe("f. tax and fulfilment (4.2)", () => {
       pickupEnabled: true,
       deliveryEnabled: false,
       deliveryFees: {},
+      shippingFreeOver: {},
+      localDelivery: null,
       taxMode: "FLAT",
       canadaTax: null,
       taxReviewed: false,

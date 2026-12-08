@@ -20,6 +20,7 @@ export function goLiveChecklist(data: StoreInventoryData, opts: { chargesEnabled
   const name = (data.settings.storeInfo?.storeName ?? "").trim();
   const shown = toPublicInventory(data).items.length;
   const f = fulfilmentSettings(data.settings.general);
+  const delivers = f.deliveryEnabled || f.localDelivery?.enabled === true;
   const pickupReady = f.pickupEnabled && (data.settings.general?.pickupAddress ?? "").trim().length > 0;
   const step = (id: GoLiveStepId, ok: boolean, message: string): GoLiveStep => ({ id, ok, message: ok ? "" : message });
   return [
@@ -29,7 +30,7 @@ export function goLiveChecklist(data: StoreInventoryData, opts: { chargesEnabled
       shown > 0,
       "Add at least one active item, in an active category, with a price in one of your currencies."
     ),
-    step("FULFILMENT", f.taxReviewed && (pickupReady || f.deliveryEnabled), fulfilmentHint(f.taxReviewed, pickupReady || f.deliveryEnabled, f.pickupEnabled)),
+    step("FULFILMENT", f.taxReviewed && (pickupReady || delivers), fulfilmentHint(f.taxReviewed, pickupReady || delivers, f.pickupEnabled)),
     step("PAYMENTS", opts.chargesEnabled, "Connect Stripe and finish its setup so you can take payments."),
   ];
 }
