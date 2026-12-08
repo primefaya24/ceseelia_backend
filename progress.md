@@ -274,7 +274,7 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       deleted (suspend it); its creator and admins stay on record after they leave or delete their
       account (Admin › Stores › Members › Past owners). Privacy Policy section 6 says so.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
-      ceseelia.com's links saved once with a new account; Admin › Overview › Where sign-ups come
+      ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
       policy line)._
 - [~] Z3c. **Ads and Facebook page (owner + Claude, ongoing):** the first ad (Calgary, 2026-12-07 to
@@ -2292,6 +2292,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | "Where sign-ups come from" moved from Admin › Overview to Admin › Users (owner). |
 | 2026-12-08 | W.1 Admin › Users and W.2 record keeping built and tested; owner approved dev and prod. The prod server role gets `cognito-idp:ListUsers` and `ListUsersInGroup`. |
 | 2026-12-02 | Stage U: U.4c done (owner set Stripe's upcoming renewal events to 30 days, live and test). Go Live plan cards say "Your own domain" (custom domains are live), not "coming soon". |
 | 2026-12-02 | Stage U released to prod (owner-approved): live Stripe yearly prices + portal + `invoice.upcoming`, backend and webapp deployed, ceseelia.com updated. Owner QA on prod and U.4c (Stripe renewal-event days) next. |

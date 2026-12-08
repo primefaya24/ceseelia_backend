@@ -11,23 +11,29 @@ import { listSignUpSources } from "../../../../layers/aws/dynamodb/dynamo-entiti
 import { initStoreLifecycle } from "../../../../layers/core/interfaces/store";
 import { goLiveChecklist } from "../../../../layers/core/go-live";
 import { mapLimit } from "../../../../layers/core/admin-stats";
+import { computeSignUpSources, SignUpSourceStats } from "../../../../layers/core/sign-up-source";
 import { AdminUser, AdminUserStoreInput, buildAdminUsers, matchUsers, USER_STAGES, UserStage } from "../../../../layers/core/admin-users";
 import { sendServerError } from "../route-errors";
 
 /*
  * GET /admin/get-users?q=&stage=&limit=&cursor=  (admins; W.1)
- * → { users: AdminUser[], next, total, counts, generatedAt }
+ * → { users: AdminUser[], next, total, counts, sources, generatedAt }
  * Everyone in the user pool (also people who never confirmed their email), newest first, with
  * their store and how far it is towards going live (`layers/core/admin-users`). The steps are the
  * merchant's own Go Live checklist; Stripe's part is the cached flag its webhook keeps fresh, so
  * no Stripe calls here. `q` matches name, email, store name or link; `counts` = the matches per
- * stage. Needs cognito-idp:ListUsers and ListUsersInGroup (iam/). The whole list is built at most
+ * stage. `sources` (V.1): sign-ups per ad or link, all time, whatever the search or stage. Needs cognito-idp:ListUsers and ListUsersInGroup (iam/). The whole list is built at most
  * every 30 s (the page polls), and one build serves every request that arrives meanwhile.
  */
 export const ADMIN_USERS_CACHE_MS = 30_000;
 export const USERS_PAGE = 50;
-let cached: { at: number; users: AdminUser[] } | null = null;
-let building: Promise<{ at: number; users: AdminUser[] }> | null = null;
+interface UsersList {
+  at: number;
+  users: AdminUser[];
+  sources: SignUpSourceStats[];
+}
+let cached: UsersList | null = null;
+let building: Promise<UsersList> | null = null;
 export const resetAdminUsersCacheForTests = () => {
   cached = null;
   building = null;
@@ -84,7 +90,7 @@ async function readStores(): Promise<AdminUserStoreInput[]> {
   });
 }
 
-async function build(): Promise<{ at: number; users: AdminUser[] }> {
+async function build(): Promise<UsersList> {
   const [logins, adminSubs, stores, sources] = await Promise.all([listPoolUsers(), listPoolAdminSubs(), readStores(), listSignUpSources()]);
   const accounts = new Map<string, { userId: string; deactivated: boolean }>();
   await mapLimit(logins, 10, async (l) => {
@@ -93,10 +99,16 @@ async function build(): Promise<{ at: number; users: AdminUser[] }> {
     if (a) accounts.set(l.sub, a);
   });
   const infos = await getUserInfos([...new Set([...accounts.values()].map((a) => a.userId))]);
-  return { at: Date.now(), users: buildAdminUsers({ logins, accounts, infos, adminSubs: new Set(adminSubs), stores, sources }) };
+  const inStore = new Set(stores.flatMap((s) => s.members.map((m) => m.userId)));
+  const paying = new Set(stores.filter((s) => s.subscriptionStatus === "active").flatMap((s) => s.members.map((m) => m.userId)));
+  return {
+    at: Date.now(),
+    users: buildAdminUsers({ logins, accounts, infos, adminSubs: new Set(adminSubs), stores, sources }),
+    sources: computeSignUpSources(sources, inStore, paying),
+  };
 }
 
-export async function allUsers(): Promise<{ at: number; users: AdminUser[] }> {
+export async function allUsers(): Promise<UsersList> {
   if (cached && Date.now() - cached.at < ADMIN_USERS_CACHE_MS) return cached;
   building ??= build().finally(() => {
     building = null;
@@ -108,7 +120,7 @@ export async function allUsers(): Promise<{ at: number; users: AdminUser[] }> {
 async function executeRouteCore(req: Request, res: Response): Promise<void> {
   setCacheControl(res, CACHE_CONTROL.none);
   try {
-    const { at, users } = await allUsers();
+    const { at, users, sources } = await allUsers();
     const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? USERS_PAGE)));
     const from = Number(req.query.cursor ?? 0);
     const stage = req.query.stage as UserStage | undefined;
@@ -120,6 +132,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       next: from + limit < found.length ? String(from + limit) : null,
       total: found.length,
       counts,
+      sources,
       generatedAt: at,
     });
   } catch (e) {

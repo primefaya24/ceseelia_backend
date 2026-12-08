@@ -136,6 +136,17 @@ describe("GET /admin/get-users (W.1)", () => {
     expect(cognito.commandCalls(ListUsersCommand)).toHaveLength(1); // one build for all of them
   });
 
+  it("V.1: sends sign-ups per campaign, the same under any search", async () => {
+    ddb.on(QueryCommand).callsFake((i) =>
+      Object.values(i.ExpressionAttributeValues ?? {}).includes("APP_SIGN_UP")
+        ? { Items: [{ pk: "APP_SIGN_UP", sk: "USER#U1", userId: "U1", source: "facebook", campaign: "calgary" }] }
+        : { Items: [] }
+    );
+    const res = await get("?q=nobody-here");
+    expect(res.body.total).toBe(0);
+    expect(res.body.sources).toEqual([{ source: "facebook", campaign: "calgary", signUps: 1, withStore: 0, paying: 0 }]);
+  });
+
   it("two requests at once share one build; a failure is a 500 and isn't kept", async () => {
     await Promise.all([get(), get()]);
     expect(cognito.commandCalls(ListUsersCommand)).toHaveLength(1);
