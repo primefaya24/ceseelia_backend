@@ -1818,6 +1818,82 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 - [x] U.9d Deploy ceseelia.com (U.7d), invalidate, check the live pages.
 - [x] U.9e Changelogs, §1, `CLAUDE.md` (plans are yearly).
 
+## 6f. Stage X — Gift cards (owner, 2026-12-08)
+
+Digital gift cards that each store sells and only that store accepts. **Not started: it begins after
+W.3 to W.7 are in prod** (waiting on the owner's QA and go-ahead). Webapp tasks: WA §6f.
+
+### X.0 Decisions (owner, 2026-12-08: all settled)
+
+- **One store only.** The buyer pays the store's own Stripe account, as for an order. Ceseelia never
+  holds the money; the merchant owes the balance. No card that works across stores.
+- **Commission when the card is sold,** not again on what a gift card pays for later.
+- **In person too:** the merchant looks up a code and deducts an amount.
+- **Every plan.**
+- **No expiry, no fees.**
+- **No tax on selling a card.** The order it pays for is taxed as usual; the card can pay for items,
+  delivery and tax ($50 card, $40 shirt + $2 GST: $8 left).
+- No discounts, rewards or points on buying a card; points are earned when it's spent.
+- What a gift card paid for is refunded to the card.
+- The store's main currency only, to start.
+
+To confirm while building: the largest card (suggested $200); whether points count on the whole order
+or only the part paid by credit card; what happens to cards when a store changes its main currency.
+
+### X.1 Data and rules (BE)
+
+- [ ] X.1a `general.giftCards` {enabled, amounts}, validated (smallest and largest amount, how many).
+- [ ] X.1b Card record: hashed code (shown once, then the last 4), starting amount, balance, currency,
+      status (active, frozen, cancelled), buyer, recipient, message, send date, source (sold, issued).
+- [ ] X.1c A history line for every change (sold, issued, held, spent, released, refunded, in person,
+      cancelled, frozen), written in the same transaction as the balance, which can't go below 0.
+
+### X.2 Selling a card (BE)
+
+- [ ] X.2a Public endpoint: server-set amount, direct charge with the commission, no tax or delivery.
+- [ ] X.2b The webhook makes the card once, even if Stripe repeats the event.
+- [ ] X.2c Emails: the card to the recipient in the store's branding (now or on the send date), a
+      receipt to the buyer; "send again" for the merchant.
+- [ ] X.2d Refunding a card: only the unspent balance, and the card is cancelled.
+
+### X.3 Paying with a card (BE)
+
+- [ ] X.3a `priceLines` / quote / create-order take a code: it comes off the total after tax. Limit
+      wrong guesses per IP and per store; never say whether a code exists at another store.
+- [ ] X.3b Hold the amount while the shopper pays; release it when the checkout expires or fails.
+- [ ] X.3c Orders fully paid by gift card skip Stripe (new: every order has a Stripe payment today).
+      Stock, emails, points and status work the same.
+- [ ] X.3d Part payment: never leave less than Stripe's 0.50 minimum to pay by credit card.
+- [ ] X.3e Commission only on the part paid through Stripe.
+
+### X.4 Refunds, disputes, records (BE)
+
+- [ ] X.4a Full and partial refunds split between the gift card and the credit card.
+- [ ] X.4b A disputed or refunded payment for a card freezes it.
+- [ ] X.4c Reports and exports: cards sold aren't sales until spent; show the unspent total. Receipts
+      show the gift card part. Gift card records are kept like orders (W.2).
+- [ ] X.4d A store with unspent cards: a warning before it closes or is deleted.
+
+### X.5 Merchant endpoints (BE)
+
+- [ ] X.5a List and search cards, history, issue, cancel, send again.
+- [ ] X.5b In person: look up a code, deduct an amount, undo.
+
+### X.6 Legal (owner + Claude)
+
+- [ ] X.6a Terms: the store owes the balance, not Ceseelia; what happens if a store closes.
+- [ ] X.6b Accountant: no tax on selling a card, and how unspent balances are recorded.
+- [ ] X.6c Check cash-out rules for small balances (Quebec, some US states) and required wording.
+
+### X.7 Tests and release
+
+- [ ] X.7a Tests: two people spending one card at once, repeated webhooks, expired checkouts, part
+      payments, refunds, disputes, guessing limits, another store's code.
+- [ ] X.7b End-to-end in Stripe test mode on dev, then the owner's QA.
+- [ ] X.7c Release (**ask the owner before prod**).
+
+---
+
 ## 7. Stage 5 — Checkout, orders & payments
 
 - [x] 5.1 Decision (2026-11-11): **Stripe Connect, Standard accounts**, direct charges. Recorded
@@ -2317,6 +2393,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | Stage X gift cards planned (§6f), decisions settled with the owner; not started. |
 | 2026-12-08 | W.7 postal code checked against the province / state, on dev; not in prod yet. |
 | 2026-12-08 | W.6 one Delivery and tax card, tax by place, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.5 shipping zones, built and tested on dev; not in prod yet. |
