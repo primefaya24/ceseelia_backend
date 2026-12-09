@@ -7,7 +7,7 @@ import { getAllStores } from "../../../../layers/aws/dynamodb/dynamo-entities/ad
 import { getStoreInventoryData } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { getStoreAdminState, getStoreSummaries } from "../../../../layers/aws/dynamodb/dynamo-entities/store-admin";
 import { listStoreMemberRows } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
-import { listSignUpSources } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
+import { listSignUpSources, listSignUpViews } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
 import { initStoreLifecycle } from "../../../../layers/core/interfaces/store";
 import { goLiveChecklist } from "../../../../layers/core/go-live";
 import { mapLimit } from "../../../../layers/core/admin-stats";
@@ -22,7 +22,7 @@ import { sendServerError } from "../route-errors";
  * their store and how far it is towards going live (`layers/core/admin-users`). The steps are the
  * merchant's own Go Live checklist; Stripe's part is the cached flag its webhook keeps fresh, so
  * no Stripe calls here. `q` matches name, email, store name or link; `counts` = the matches per
- * stage. `sources` (V.1): sign-ups per ad or link, all time, whatever the search or stage. Needs cognito-idp:ListUsers and ListUsersInGroup (iam/). The whole list is built at most
+ * stage. `sources` (V.1): sign-up form views and sign-ups per ad or link, all time, whatever the search or stage. Needs cognito-idp:ListUsers and ListUsersInGroup (iam/). The whole list is built at most
  * every 30 s (the page polls), and one build serves every request that arrives meanwhile.
  */
 export const ADMIN_USERS_CACHE_MS = 30_000;
@@ -91,7 +91,13 @@ async function readStores(): Promise<AdminUserStoreInput[]> {
 }
 
 async function build(): Promise<UsersList> {
-  const [logins, adminSubs, stores, sources] = await Promise.all([listPoolUsers(), listPoolAdminSubs(), readStores(), listSignUpSources()]);
+  const [logins, adminSubs, stores, sources, views] = await Promise.all([
+    listPoolUsers(),
+    listPoolAdminSubs(),
+    readStores(),
+    listSignUpSources(),
+    listSignUpViews(),
+  ]);
   const accounts = new Map<string, { userId: string; deactivated: boolean }>();
   await mapLimit(logins, 10, async (l) => {
     // Nobody has account rows before confirming their email.
@@ -104,7 +110,7 @@ async function build(): Promise<UsersList> {
   return {
     at: Date.now(),
     users: buildAdminUsers({ logins, accounts, infos, adminSubs: new Set(adminSubs), stores, sources }),
-    sources: computeSignUpSources(sources, inStore, paying),
+    sources: computeSignUpSources(sources, inStore, paying, views),
   };
 }
 

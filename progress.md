@@ -315,6 +315,25 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       swaps it in `ceseelia/prod`; restart the API. Today's key has full access.
 - [ ] Z8. **USD bank account (owner):** add one in Stripe (Settings › Payouts) once USD income is
       meaningful, to skip the conversion fee; AUD keeps converting to CAD.
+- [~] Z9. **Sign-up form views (owner, 2026-12-09):** 9 Meta Leads (sign-up clicks) but no sign-up,
+      and nothing showed whether the form even loaded. `POST /user/sign-up-view` (public, 10 per IP an
+      hour, always 204) adds one to `APP_SIGN_UP_VIEW / VIEW#<source>#<campaign>`; the webapp sends it
+      once per tab when the form opens; Admin › Users › "Where sign-ups come from" has a "Form
+      opened" column. A count per campaign only: no person, IP, cookie or time. _On dev 2026-12-09._
+- [ ] Z10. **Names at sign-up (owner, 2026-12-09):** required First name and Last name on the
+      sign-up form, sent as Cognito's standard `given_name` / `family_name` (client WriteAttributes,
+      CloudFormation); `OnUserRegister` and the backend's fallback write them to
+      `userFirstName` / `userLastName` (old `custom:userName` kept as a fallback, without the split
+      bug). "Confirm password" dropped for a show/hide button; the password message stops asking
+      for an uppercase letter (the pool doesn't require one).
+- [ ] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** owner: Google Cloud consent screen +
+      web OAuth client, secret into Secrets Manager. Claude: Google identity provider (email,
+      email_verified, given_name, family_name), callback `https://<app>/auth/callback`, no implicit
+      flow, login domain **`auth.ceseelia.com`**; Lambda links only verified emails and never
+      overwrites a name; check whether PostConfirmation runs for Google users (the backend fallback
+      covers it if not); keep the campaign across the redirect; "By continuing you agree…" wording.
+      **Inside Facebook / Instagram's in-app browsers Google refuses sign-in:** hide the button
+      there and show "open in your browser" instead. Prod (stack and pushes) only after the owner's OK.
 - [ ] Z9. **Trade name (owner):** ask the accountant or a registry agent whether "Ceseelia" needs
       an Alberta trade name registration under Primefaya Computer Services.
 - [ ] Z10. **Photo storage: S3 or Cloudflare R2 (Claude, check monthly):** stay on S3 for now
@@ -2430,6 +2449,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | Z9 sign-up form views on dev; Z10 names at sign-up and Z11 Google sign-in planned with the owner (decisions in §0). |
 | 2026-12-08 | **Prod release** (owner's OK): W.3–W.7, gift cards (X), custom orders (Y). `AddressLookups` added to `CeseeliaServerRole`. No accountant's OK on the W.6 tax rules on record yet. |
 | 2026-12-08 | Stage Y custom orders (§6g) built and tested, on dev for the owner's QA; not in prod yet. Gift cards: owner's QA done, accountant OK. |
 | 2026-12-08 | Stage X gift cards built and tested, on dev for the owner's QA; not in prod yet (accountant's OK first). |

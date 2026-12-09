@@ -31,30 +31,53 @@ export interface SignUpSourceStats {
   /** utm_source, else ref; "" = no campaign on the link. */
   source: string;
   campaign: string;
+  /** Times the sign-up form was opened with this source (once per browser tab). */
+  views: number;
   signUps: number;
   /** Of those people, how many are in a store, and in a store with an active subscription. */
   withStore: number;
   paying: number;
 }
 
-/** All-time sign-ups per source and campaign, most paying first, then most sign-ups. */
+/** Where a sign-up form view is counted: utm_source (else ref) and campaign only. */
+export interface SignUpViewKey {
+  source: string;
+  campaign: string;
+}
+export interface SignUpViewRow extends SignUpViewKey {
+  views: number;
+}
+
+export function signUpViewKey(source: SignUpSource): SignUpViewKey {
+  return { source: source.source ?? source.ref ?? "", campaign: source.campaign ?? "" };
+}
+
+/**
+ * All-time sign-ups per source and campaign, most paying first, then most sign-ups, then most
+ * form views. A source whose form was opened but nobody signed up still gets a row.
+ */
 export function computeSignUpSources(
   rows: SignUpSourceRow[],
   inStore: ReadonlySet<string>,
-  paying: ReadonlySet<string>
+  paying: ReadonlySet<string>,
+  views: SignUpViewRow[] = []
 ): SignUpSourceStats[] {
   const by = new Map<string, SignUpSourceStats>();
-  for (const r of rows) {
-    const source = r.source ?? r.ref ?? "";
-    const campaign = r.campaign ?? "";
+  const entry = (source: string, campaign: string) => {
     const key = JSON.stringify([source, campaign]);
-    const s = by.get(key) ?? { source, campaign, signUps: 0, withStore: 0, paying: 0 };
+    const s = by.get(key) ?? { source, campaign, views: 0, signUps: 0, withStore: 0, paying: 0 };
+    by.set(key, s);
+    return s;
+  };
+  for (const v of views) entry(v.source, v.campaign).views += Number(v.views) || 0;
+  for (const r of rows) {
+    const { source, campaign } = signUpViewKey(r);
+    const s = entry(source, campaign);
     s.signUps++;
     if (inStore.has(r.userId)) s.withStore++;
     if (paying.has(r.userId)) s.paying++;
-    by.set(key, s);
   }
   return [...by.values()].sort(
-    (a, b) => b.paying - a.paying || b.signUps - a.signUps || a.source.localeCompare(b.source) || a.campaign.localeCompare(b.campaign)
+    (a, b) => b.paying - a.paying || b.signUps - a.signUps || b.views - a.views || a.source.localeCompare(b.source) || a.campaign.localeCompare(b.campaign)
   );
 }

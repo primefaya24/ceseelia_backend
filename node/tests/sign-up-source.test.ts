@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { mockClient } from "aws-sdk-client-mock";
-import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
 vi.mock("../layers/aws/cognito", () => ({ verifyCognitoAccessToken: vi.fn() }));
 vi.mock("../layers/aws/dynamodb/dynamo-entities/user", async (orig) => ({
@@ -14,6 +14,7 @@ import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { getMyProfile } from "../layers/aws/dynamodb/dynamo-entities/user";
 import { cleanSignUpSource, computeSignUpSources } from "../layers/core/sign-up-source";
 import { createApp } from "../app";
+import { signUpViewLimit } from "../api/v1/user/sign-up-view";
 
 const ddb = mockClient(DynamoDBDocumentClient);
 const app = createApp();
@@ -24,6 +25,8 @@ const age = (ms: number) => vi.mocked(getMyProfile).mockResolvedValue({ info: { 
 beforeEach(() => {
   ddb.reset();
   ddb.on(PutCommand).resolves({});
+  ddb.on(UpdateCommand).resolves({});
+  signUpViewLimit.reset();
   vi.mocked(verifyCognitoAccessToken).mockResolvedValue({ sub: "cognito-1", "cognito:groups": [] });
   age(60_000);
 });
@@ -64,9 +67,52 @@ describe("sign-up source (V.1)", () => {
       { userId: "F", ref: "friend" },
     ];
     expect(computeSignUpSources(rows, new Set(["A", "B", "C"]), new Set(["A"]))).toEqual([
-      { source: "google", campaign: "launch", signUps: 2, withStore: 2, paying: 1 },
-      { source: "", campaign: "", signUps: 3, withStore: 1, paying: 0 },
-      { source: "friend", campaign: "", signUps: 1, withStore: 0, paying: 0 },
+      { source: "google", campaign: "launch", views: 0, signUps: 2, withStore: 2, paying: 1 },
+      { source: "", campaign: "", views: 0, signUps: 3, withStore: 1, paying: 0 },
+      { source: "friend", campaign: "", views: 0, signUps: 1, withStore: 0, paying: 0 },
     ]);
+  });
+
+  it("adds form views, also for a campaign with no sign-ups", () => {
+    const rows = [{ userId: "A", source: "facebook", campaign: "calgary" }];
+    const views = [
+      { source: "facebook", campaign: "calgary", views: 9 },
+      { source: "google", campaign: "", views: 4 },
+    ];
+    expect(computeSignUpSources(rows, new Set(), new Set(), views)).toEqual([
+      { source: "facebook", campaign: "calgary", views: 9, signUps: 1, withStore: 0, paying: 0 },
+      { source: "google", campaign: "", views: 4, signUps: 0, withStore: 0, paying: 0 },
+    ]);
+  });
+});
+
+describe("sign-up form views", () => {
+  const view = (body: object) => request(app).post("/api/v1/user/sign-up-view").set("Host", "localhost").send(body);
+
+  it("counts one view per source and campaign, without signing in and without keeping who", async () => {
+    const res = await view({ source: "Facebook", medium: "paid", campaign: "Calgary", fbclid: "X1" });
+    expect(res.status).toBe(204);
+    const input = ddb.commandCalls(UpdateCommand)[0].args[0].input;
+    expect(input.Key).toEqual({ pk: "APP_SIGN_UP_VIEW", sk: "VIEW#facebook#calgary" });
+    expect(input.ExpressionAttributeValues).toEqual({ ":source": "facebook", ":campaign": "calgary", ":one": 1 });
+    expect(JSON.stringify(input)).not.toMatch(/X1|paid/);
+  });
+
+  it("no campaign is its own row; # in a name can't break the key", async () => {
+    await view({});
+    await view({ ref: "a#b" });
+    const keys = ddb.commandCalls(UpdateCommand).map((c) => c.args[0].input.Key?.sk);
+    expect(keys).toEqual(["VIEW##", "VIEW#a%23b#"]);
+  });
+
+  it("stops counting after 10 an hour from one IP, still answering 204; bad types are refused", async () => {
+    for (let i = 0; i < 12; i++) expect((await view({ source: "x" })).status).toBe(204);
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(10);
+    expect((await view({ source: 5 })).status).toBe(400);
+  });
+
+  it("a database error is logged, not shown", async () => {
+    ddb.on(UpdateCommand).rejects(new Error("down"));
+    expect((await view({ source: "x" })).status).toBe(204);
   });
 });

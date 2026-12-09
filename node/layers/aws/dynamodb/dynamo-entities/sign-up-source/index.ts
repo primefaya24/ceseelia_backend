@@ -1,8 +1,8 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DeleteCommand, DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { DeleteCommand, DynamoDBDocumentClient, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { appConstants } from "../../../../../constants";
 import { DB_TABLE_NAME } from "../../../../../config";
-import { SignUpSource, SignUpSourceRow } from "../../../../core/sign-up-source";
+import { SignUpSource, SignUpSourceRow, SignUpViewKey, SignUpViewRow } from "../../../../core/sign-up-source";
 import { queryAllInPartition } from "../../dynamo-query";
 
 /* V.1: APP_SIGN_UP / USER#<userId> = where that account came from. Written once, deleted with the account. */
@@ -33,4 +33,30 @@ export async function listSignUpSources(): Promise<SignUpSourceRow[]> {
 
 export async function deleteSignUpSource(userId: string): Promise<void> {
   await client.send(new DeleteCommand({ TableName: DB_TABLE_NAME, Key: key(userId) }));
+}
+
+/*
+ * Sign-up form views (owner, 2026-12-09): APP_SIGN_UP_VIEW / VIEW#<source>#<campaign> = { views }.
+ * A count per campaign only: no person, IP, cookie or time of day.
+ */
+const VIEWS = "APP_SIGN_UP_VIEW";
+
+export async function countSignUpView(key: SignUpViewKey): Promise<void> {
+  await client.send(
+    new UpdateCommand({
+      TableName: DB_TABLE_NAME,
+      Key: { pk: VIEWS, sk: `VIEW#${encodeURIComponent(key.source)}#${encodeURIComponent(key.campaign)}` },
+      UpdateExpression: "SET #source = :source, #campaign = :campaign ADD #views :one",
+      ExpressionAttributeNames: { "#source": "source", "#campaign": "campaign", "#views": "views" },
+      ExpressionAttributeValues: { ":source": key.source, ":campaign": key.campaign, ":one": 1 },
+    })
+  );
+}
+
+export async function listSignUpViews(): Promise<SignUpViewRow[]> {
+  return ((await queryAllInPartition(VIEWS)) as SignUpViewRow[]).map((r) => ({
+    source: String(r.source ?? ""),
+    campaign: String(r.campaign ?? ""),
+    views: Number(r.views ?? 0),
+  }));
 }

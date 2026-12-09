@@ -21,6 +21,8 @@ route_update_fcm_token(userRouter);
 route_update_profile(userRouter);
 route_delete_user(userRouter);
 route_sign_up_source(userRouter);
+import route_sign_up_view from './sign-up-view/index';
+route_sign_up_view(userRouter); // sign-up form views (2026-12-09)
 // L.5 web push
 route_push_config(userRouter);
 route_push_subscribe(userRouter);
