@@ -42,6 +42,11 @@ export const sumLineItems = (items: LineItem[]) =>
 
 /** Stripe's lowest charge (≈ 0.50 in CAD, USD, AUD). */
 export const MIN_CHARGE_MINOR = 50;
+/**
+ * Stage X: the least a gift card leaves to pay by bank card. Stripe's 0.50 counts after converting to
+ * the account's own currency (0.50 AUD is 0.47 CAD: refused), so 1.00 leaves room. The webapp mirrors it.
+ */
+export const MIN_AFTER_GIFT_CARD_MINOR = 100;
 /** How long the shopper has to pay (Stripe's minimum is 30 minutes). */
 export const ORDER_CHECKOUT_LIFETIME_S = 30 * 60;
 

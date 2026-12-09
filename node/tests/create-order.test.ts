@@ -267,6 +267,15 @@ describe("POST /customer/create-order (5.4)", () => {
     expect(expireOrderCheckout).toHaveBeenCalledWith("cs_1", "acct_store");
   });
 
+  it("too small once converted to the account's currency: 409 BELOW_MINIMUM", async () => {
+    world();
+    vi.mocked(createOrderCheckout).mockRejectedValue(
+      new Stripe.errors.StripeInvalidRequestError({ type: "invalid_request_error", code: "amount_too_small", message: "0.50 AUD is 0.47 CAD" } as any)
+    );
+    const res = await post(body());
+    expect([res.status, res.body.code]).toEqual([409, "BELOW_MINIMUM"]);
+  });
+
   it("Stripe refusing: 502 STRIPE_ERROR, nothing saved", async () => {
     world();
     vi.mocked(createOrderCheckout).mockRejectedValue(

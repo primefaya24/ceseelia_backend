@@ -35,6 +35,7 @@ import { discountOf, RewardsProgram, rewardsProgram } from "../../../../layers/c
 import {
   createOrderCheckout,
   expireOrderCheckout,
+  MIN_AFTER_GIFT_CARD_MINOR,
   MIN_CHARGE_MINOR,
   orderSessionParams,
 } from "../../../../layers/payments/order-checkout";
@@ -70,7 +71,7 @@ import { log } from "../../../../layers/core/logger";
  *     code isn't accepted, or the store doesn't deliver to the address (W.4) (the quote says what).
  *   - 409 PRICE_CHANGED { quote }: the server's total differs from `expectedTotalMinor`; the
  *     shopper sees the new total before paying.
- *   - 409 BELOW_MINIMUM: Stripe can't charge under 0.50.
+ *   - 409 BELOW_MINIMUM: Stripe can't charge under 0.50, counted in the account's own currency.
  *   - 404 STORE_NOT_FOUND / STORE_UNAVAILABLE / STORE_NOT_LIVE. 400 malformed.
  *   - L.7 `redeemRewards: true` (+ header X-Rewards-Token): one rewards reward off. 401
  *     REWARDS_SIGNED_OUT (no session), 409 REWARDS_EMAIL (checkout email isn't the rewards
@@ -259,7 +260,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
         return;
       }
     }
-    const giftMinor = card ? giftCardPays(quote.totalMinor, card.balanceMinor, MIN_CHARGE_MINOR) : 0;
+    const giftMinor = card ? giftCardPays(quote.totalMinor, card.balanceMinor, MIN_AFTER_GIFT_CARD_MINOR) : 0;
     if (card && (giftMinor <= 0 || giftMinor !== req.body.expectedGiftCardMinor)) {
       conflict(res, "GIFT_CARD_CHANGED", "Your gift card's balance has changed. Please check it before paying.", { balanceMinor: card.balanceMinor });
       return;
@@ -399,6 +400,10 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     if (e instanceof PaymentsNotConfiguredError) {
       log.error({ err: e }, "In customer/create-order");
       res.status(503).send({ code: "PAYMENTS_NOT_CONFIGURED", message: "Payments aren't available right now." });
+      return;
+    }
+    if (e instanceof Stripe.errors.StripeError && e.code === "amount_too_small") {
+      conflict(res, "BELOW_MINIMUM", "The order total is too small to pay online.");
       return;
     }
     if (e instanceof Stripe.errors.StripeError) {
