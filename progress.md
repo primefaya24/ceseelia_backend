@@ -1917,7 +1917,8 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 - [x] Y.1a `general.customOrders` {enabled, intro}; Go Live's ITEMS step passes with it on; the AI store
       check reads the name, logo and intro when there are no items.
-- [x] Y.1b Requests are INQUIRY conversations with `custom`; 409 CUSTOM_ORDERS_OFF. Photos follow as a
+- [x] Y.1b Requests are INQUIRY conversations with `custom`; 409 CUSTOM_ORDERS_OFF. The store is
+      emailed at once (owner, 2026-12-08), not after 30 unread minutes. Photos follow as a
       second message (no anonymous upload route).
 - [x] Y.1c Offers: `STORE#<id>` / `CONVO_OFFER#<conversationId>#<offerId>`, written with their message,
       emailed every time. An offer isn't marked paid: its last order says so.

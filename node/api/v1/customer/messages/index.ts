@@ -37,7 +37,7 @@ import {
   shopperConversationView,
   shopperMessageView,
 } from "../../../../layers/core/messages";
-import { notifyStoreOfMessage, sendInquiryLink } from "../../../../layers/notifications/message-notify";
+import { emailStoreOfRequest, notifyStoreOfMessage, sendInquiryLink } from "../../../../layers/notifications/message-notify";
 import { log } from "../../../../layers/core/logger";
 
 /*
@@ -213,6 +213,7 @@ async function startCore(req: Request, res: Response): Promise<void> {
     );
     const store = await storeNames(storeId);
     void sendInquiryLink(conversation);
+    if (custom) void emailStoreOfRequest(conversation);
     void notifyStoreOfMessage(conversation, store.storeName);
     log.info({ storeId, conversationId: conversation.conversationId }, "Conversation started");
     res.status(201).send({

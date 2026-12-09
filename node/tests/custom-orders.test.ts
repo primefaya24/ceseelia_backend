@@ -33,7 +33,7 @@ import { createApp } from "../app";
 import { createOrderLimit } from "../api/v1/customer/create-order";
 import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { findUserIdByCognitoId } from "../layers/aws/dynamodb/dynamo-entities/user";
-import { getMembership } from "../layers/aws/dynamodb/dynamo-entities/membership";
+import { getMembership, listStoreMembers } from "../layers/aws/dynamodb/dynamo-entities/membership";
 import { sendEmail } from "../layers/aws/ses";
 import { messageLimits } from "../layers/core/messages";
 import { isCustomOrderSettings } from "../layers/core/offers";
@@ -108,6 +108,22 @@ describe("custom order requests (Stage Y)", () => {
     expect((await start()).body.code).toBe("CUSTOM_ORDERS_OFF");
     const contact = await start({ custom: undefined });
     expect([contact.status, contact.body.conversation.custom]).toEqual([201, false]);
+  });
+
+  it("emails the store at once instead of after 30 minutes; Contact us still waits; a failed email stays queued", async () => {
+    vi.mocked(listStoreMembers).mockResolvedValue([{ email: "owner@example.com" }] as any);
+    const queued = () => [...table.rows.values()].filter((r: any) => r.pk === "APP_CONVO_NOTIFY").length;
+    const toOwner = () => vi.mocked(sendEmail).mock.calls.filter((c) => c[2] === "owner@example.com").map((c) => c[0]);
+    await start();
+    await vi.waitFor(() => expect(queued()).toBe(0));
+    expect(toOwner()).toEqual(["New custom order request from Ana"]);
+    await start({ custom: undefined });
+    expect([queued(), toOwner().length]).toEqual([1, 1]);
+    vi.mocked(sendEmail).mockResolvedValue(undefined as any);
+    await start();
+    await vi.waitFor(() => expect(toOwner()).toHaveLength(2));
+    expect(queued()).toBe(2);
+    vi.mocked(listStoreMembers).mockResolvedValue([]);
   });
 
   it("photos sent right after the request keep its text in the inbox", async () => {

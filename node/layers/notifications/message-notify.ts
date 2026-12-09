@@ -8,12 +8,13 @@ import {
   addConversationToken,
   claimCustomerEmail,
   deleteDueStoreEmail,
+  firstStoreEmailSk,
   getConversation,
   listDueStoreEmails,
   newConversationToken,
 } from "../aws/dynamodb/dynamo-entities/conversation";
 import { Offer } from "../core/offers";
-import { inquiryStartedEmail, messageReplyEmail, offerEmail, storeMessageAlertEmail } from "./order-email-templates";
+import { customRequestEmail, inquiryStartedEmail, RenderedEmail, messageReplyEmail, offerEmail, storeMessageAlertEmail } from "./order-email-templates";
 import { send, shopperFrom, storeFor } from "./order-emails";
 import { pushToUser } from "./web-push";
 
@@ -23,6 +24,8 @@ import { pushToUser } from "./web-push";
  *     unread after 30 minutes (the sweep below; Settings can turn it off).
  *   store writes   → an email to the shopper with a fresh private link, once until they've read it.
  *   inquiry starts → the shopper gets their link by email (also proves the address is theirs).
+ *   custom order request (Stage Y) → the store's email goes out at once; the 30-minute one stays
+ *     queued only if that fails.
  *   store sends a price (Stage Y) → always an email, with the price.
  * Other emails carry no message text.
  */
@@ -88,6 +91,25 @@ export async function notifyShopperOfOffer(c: Conversation, offer: Offer, now = 
   }
 }
 
+/* The members and the store's own address, each once. True when at least one went out. */
+async function emailStore(c: Conversation, store: Awaited<ReturnType<typeof storeFor>>, email: RenderedEmail): Promise<boolean> {
+  const members = await listStoreMembers(c.storeId);
+  const to = [...new Set([...members.map((m) => m.email), store.storeEmail].map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  return (await Promise.all(to.map((a) => send(a, "Ceseelia", email)))).some(Boolean);
+}
+
+/** Stage Y: a new custom order request is a sale waiting, so the store hears at once. */
+export async function emailStoreOfRequest(c: Conversation): Promise<void> {
+  try {
+    const store = await storeFor(c.storeId);
+    if (!store.emailMessageAlerts) return;
+    const sent = await emailStore(c, store, customRequestEmail(store.storeName, c.customerName, storeMessagesUrl(c.storeId, c.conversationId)));
+    if (sent) await deleteDueStoreEmail(firstStoreEmailSk(c));
+  } catch (e) {
+    log.error({ err: e, storeId: c.storeId, conversationId: c.conversationId }, "[messages] request email failed");
+  }
+}
+
 /** An inquiry was started: the shopper's link, by email. */
 export async function sendInquiryLink(c: Conversation): Promise<void> {
   try {
@@ -112,10 +134,7 @@ export async function sweepMessageEmails(now = Date.now()): Promise<{ sent: numb
       if (!c || !store || !store.emailMessageAlerts) {
         r.skipped++;
       } else {
-        const members = await listStoreMembers(c.storeId);
-        const email = storeMessageAlertEmail(store.storeName, c.customerName, c.orderCode, storeMessagesUrl(c.storeId, c.conversationId));
-        const to = [...new Set([...members.map((m) => m.email), store.storeEmail].map((a) => a.trim().toLowerCase()).filter(Boolean))];
-        await Promise.all(to.map((a) => send(a, "Ceseelia", email)));
+        await emailStore(c, store, storeMessageAlertEmail(store.storeName, c.customerName, c.orderCode, storeMessagesUrl(c.storeId, c.conversationId)));
         r.sent++;
       }
       await deleteDueStoreEmail(due.sk);

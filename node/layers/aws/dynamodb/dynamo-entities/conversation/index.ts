@@ -563,6 +563,9 @@ export async function claimCustomerEmail(storeId: string, id: string, now: numbe
   }
 }
 
+/** The queue row of a new conversation's email to the store. */
+export const firstStoreEmailSk = (c: Conversation) => notifyKey(c.createdAt + STORE_EMAIL_DELAY_MS, c.storeId, c.conversationId).sk;
+
 /** Store emails whose time has come (oldest first). */
 export async function listDueStoreEmails(now: number, limit = 50): Promise<Array<{ storeId: string; conversationId: string; sk: string }>> {
   const res = await ddb.send(

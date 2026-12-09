@@ -329,6 +329,22 @@ export function messageReplyEmail(store: EmailStore, orderCode: string | null, l
   };
 }
 
+/** Stage Y: a custom order request came in. */
+export function customRequestEmail(storeName: string, customerName: string, link: string): RenderedEmail {
+  return {
+    subject: `New custom order request from ${customerName}`,
+    html: layout(
+      "You have a custom order request",
+      [
+        p(`<strong>${e(customerName)}</strong> asked <strong>${e(storeName)}</strong> for a custom order. Reply with questions, or send a price they can pay.`),
+        button(link, "See the request"),
+        p(`<span style="color:#6b7280;font-size:13px">You can turn message emails off in Store front › Settings.</span>`),
+      ].join(""),
+      "Sent by Ceseelia."
+    ),
+  };
+}
+
 /** A shopper's message nobody at the store has read for 30 minutes. */
 export function storeMessageAlertEmail(storeName: string, customerName: string, orderCode: string | null, link: string): RenderedEmail {
   return {
