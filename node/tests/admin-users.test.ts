@@ -140,12 +140,14 @@ describe("GET /admin/get-users (W.1)", () => {
     ddb.on(QueryCommand).callsFake((i) => {
       const values = Object.values(i.ExpressionAttributeValues ?? {});
       if (values.includes("APP_SIGN_UP")) return { Items: [{ pk: "APP_SIGN_UP", sk: "USER#U1", userId: "U1", source: "facebook", campaign: "calgary" }] };
-      if (values.includes("APP_SIGN_UP_VIEW")) return { Items: [{ pk: "APP_SIGN_UP_VIEW", sk: "VIEW#facebook#calgary", source: "facebook", campaign: "calgary", views: 7 }] };
+      if (values.includes("APP_SIGN_UP_VIEW")) return { Items: [{ pk: "APP_SIGN_UP_VIEW", sk: "VIEW#facebook#calgary", source: "facebook", campaign: "calgary", views: 7, started: 4 }] };
       return { Items: [] };
     });
     const res = await get("?q=nobody-here");
     expect(res.body.total).toBe(0);
-    expect(res.body.sources).toEqual([{ source: "facebook", campaign: "calgary", views: 7, signUps: 1, withStore: 0, paying: 0 }]);
+    expect(res.body.sources).toEqual([
+      { source: "facebook", campaign: "calgary", views: 7, steps: { started: 4, submitted: 0, error: 0, codeSent: 0, confirmed: 0, google: 0 }, signUps: 1, withStore: 0, paying: 0 },
+    ]);
   });
 
   it("two requests at once share one build; a failure is a 500 and isn't kept", async () => {

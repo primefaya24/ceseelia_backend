@@ -12,7 +12,7 @@ vi.mock("../layers/aws/dynamodb/dynamo-entities/user", async (orig) => ({
 
 import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { getMyProfile } from "../layers/aws/dynamodb/dynamo-entities/user";
-import { cleanSignUpSource, computeSignUpSources } from "../layers/core/sign-up-source";
+import { cleanSignUpSource, computeSignUpSources, noSteps } from "../layers/core/sign-up-source";
 import { createApp } from "../app";
 import { signUpViewLimit } from "../api/v1/user/sign-up-view";
 
@@ -67,9 +67,9 @@ describe("sign-up source (V.1)", () => {
       { userId: "F", ref: "friend" },
     ];
     expect(computeSignUpSources(rows, new Set(["A", "B", "C"]), new Set(["A"]))).toEqual([
-      { source: "google", campaign: "launch", views: 0, signUps: 2, withStore: 2, paying: 1 },
-      { source: "", campaign: "", views: 0, signUps: 3, withStore: 1, paying: 0 },
-      { source: "friend", campaign: "", views: 0, signUps: 1, withStore: 0, paying: 0 },
+      { source: "google", campaign: "launch", views: 0, steps: noSteps(), signUps: 2, withStore: 2, paying: 1 },
+      { source: "", campaign: "", views: 0, steps: noSteps(), signUps: 3, withStore: 1, paying: 0 },
+      { source: "friend", campaign: "", views: 0, steps: noSteps(), signUps: 1, withStore: 0, paying: 0 },
     ]);
   });
 
@@ -80,8 +80,8 @@ describe("sign-up source (V.1)", () => {
       { source: "google", campaign: "", views: 4 },
     ];
     expect(computeSignUpSources(rows, new Set(), new Set(), views)).toEqual([
-      { source: "facebook", campaign: "calgary", views: 9, signUps: 1, withStore: 0, paying: 0 },
-      { source: "google", campaign: "", views: 4, signUps: 0, withStore: 0, paying: 0 },
+      { source: "facebook", campaign: "calgary", views: 9, steps: noSteps(), signUps: 1, withStore: 0, paying: 0 },
+      { source: "google", campaign: "", views: 4, steps: noSteps(), signUps: 0, withStore: 0, paying: 0 },
     ]);
   });
 });
@@ -105,14 +105,43 @@ describe("sign-up form views", () => {
     expect(keys).toEqual(["VIEW##", "VIEW#a%23b#"]);
   });
 
-  it("stops counting after 10 an hour from one IP, still answering 204; bad types are refused", async () => {
-    for (let i = 0; i < 12; i++) expect((await view({ source: "x" })).status).toBe(204);
-    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(10);
+  it("stops counting after 30 an hour from one IP, still answering 204; bad types are refused", async () => {
+    for (let i = 0; i < 32; i++) expect((await view({ source: "x" })).status).toBe(204);
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(30);
     expect((await view({ source: 5 })).status).toBe(400);
   });
 
   it("a database error is logged, not shown", async () => {
     ddb.on(UpdateCommand).rejects(new Error("down"));
     expect((await view({ source: "x" })).status).toBe(204);
+  });
+});
+
+describe("sign-up steps", () => {
+  const step = (body: object) => request(app).post("/api/v1/user/sign-up-view").set("Host", "localhost").send(body);
+
+  it("each step adds to its own counter on the campaign's row; opened stays views", async () => {
+    for (const st of ["opened", "started", "submitted", "error", "codeSent", "confirmed", "google"]) {
+      expect((await step({ step: st, source: "facebook", campaign: "calgary" })).status).toBe(204);
+    }
+    const calls = ddb.commandCalls(UpdateCommand).map((c) => c.args[0].input);
+    expect(new Set(calls.map((i) => i.Key?.sk))).toEqual(new Set(["VIEW#facebook#calgary"]));
+    expect(calls.map((i) => i.ExpressionAttributeNames?.["#count"])).toEqual(["views", "started", "submitted", "error", "codeSent", "confirmed", "google"]);
+  });
+
+  it("an unknown step is refused and counts nothing", async () => {
+    expect((await step({ step: "views" })).status).toBe(400);
+    expect((await step({ step: 3 })).status).toBe(400);
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
+  });
+
+  it("the report adds steps per campaign", () => {
+    const views = [
+      { source: "facebook", campaign: "calgary", views: 9, steps: { started: 5, submitted: 3, error: 2, codeSent: 1, confirmed: 1, google: 2 } },
+      { source: "facebook", campaign: "calgary", views: 1, steps: { started: 1 } },
+    ];
+    const [row] = computeSignUpSources([], new Set(), new Set(), views);
+    expect(row.views).toBe(10);
+    expect(row.steps).toEqual({ started: 6, submitted: 3, error: 2, codeSent: 1, confirmed: 1, google: 2 });
   });
 });

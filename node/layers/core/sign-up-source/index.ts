@@ -33,6 +33,8 @@ export interface SignUpSourceStats {
   campaign: string;
   /** Times the sign-up form was opened with this source (once per browser tab). */
   views: number;
+  /** The later steps on the way to an account, each once per tab (owner, 2026-12-09). */
+  steps: SignUpSteps;
   signUps: number;
   /** Of those people, how many are in a store, and in a store with an active subscription. */
   withStore: number;
@@ -44,8 +46,24 @@ export interface SignUpViewKey {
   source: string;
   campaign: string;
 }
+/*
+ * Sign-up steps (owner, 2026-12-09), after "opened" (`views`): where people stop on the way to an
+ * account. The webapp sends each once per browser tab. Counts per campaign only, like views.
+ */
+export const SIGN_UP_STEPS = ["started", "submitted", "error", "codeSent", "confirmed", "google"] as const;
+export type SignUpStep = (typeof SIGN_UP_STEPS)[number];
+export type SignUpSteps = Record<SignUpStep, number>;
+/** What the endpoint takes: "opened" is the old view count. */
+export const SIGN_UP_EVENTS = ["opened", ...SIGN_UP_STEPS] as const;
+export type SignUpEvent = (typeof SIGN_UP_EVENTS)[number];
+/** The counter attribute for an event ("opened" keeps its first name, `views`). */
+export const signUpEventAttribute = (e: SignUpEvent): string => (e === "opened" ? "views" : e);
+
+export const noSteps = (): SignUpSteps => Object.fromEntries(SIGN_UP_STEPS.map((s) => [s, 0])) as SignUpSteps;
+
 export interface SignUpViewRow extends SignUpViewKey {
   views: number;
+  steps?: Partial<SignUpSteps>;
 }
 
 export function signUpViewKey(source: SignUpSource): SignUpViewKey {
@@ -65,11 +83,15 @@ export function computeSignUpSources(
   const by = new Map<string, SignUpSourceStats>();
   const entry = (source: string, campaign: string) => {
     const key = JSON.stringify([source, campaign]);
-    const s = by.get(key) ?? { source, campaign, views: 0, signUps: 0, withStore: 0, paying: 0 };
+    const s = by.get(key) ?? { source, campaign, views: 0, steps: noSteps(), signUps: 0, withStore: 0, paying: 0 };
     by.set(key, s);
     return s;
   };
-  for (const v of views) entry(v.source, v.campaign).views += Number(v.views) || 0;
+  for (const v of views) {
+    const s = entry(v.source, v.campaign);
+    s.views += Number(v.views) || 0;
+    for (const step of SIGN_UP_STEPS) s.steps[step] += Number(v.steps?.[step]) || 0;
+  }
   for (const r of rows) {
     const { source, campaign } = signUpViewKey(r);
     const s = entry(source, campaign);
