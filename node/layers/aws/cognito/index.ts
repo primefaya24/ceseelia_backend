@@ -1,4 +1,5 @@
 // Imports
+import { namesFromCognito } from "../../core/user-names";
 import {
     CognitoIdentityProviderClient,
     SignUpCommand,
@@ -337,7 +338,7 @@ function toPoolUser(u: UserType): PoolUser {
     return {
         sub: attrs["sub"] ?? u.Username ?? "",
         email: (attrs["email"] ?? "").trim().toLowerCase(),
-        name: (attrs["custom:userName"] ?? "").trim(),
+        name: Object.values(namesFromCognito(attrs)).filter(Boolean).join(" "),
         provider,
         status: String(u.UserStatus ?? ""),
         enabled: u.Enabled !== false,

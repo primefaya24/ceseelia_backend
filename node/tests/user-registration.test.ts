@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 import { mockClient } from "aws-sdk-client-mock";
-import { DynamoDBDocumentClient, PutCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 
 vi.mock("../layers/aws/cognito", async (importOriginal) => ({
@@ -12,6 +12,7 @@ vi.mock("../layers/aws/cognito", async (importOriginal) => ({
 import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { createApp } from "../app";
 import { createUserRecordsFromCognito, fetchUserUUID, ProfileNotFoundError } from "../layers/aws/dynamodb/dynamo-entities/user";
+import { namesFromCognito } from "../layers/core/user-names";
 
 const ddb = mockClient(DynamoDBDocumentClient);
 const cognito = mockClient(CognitoIdentityProviderClient);
@@ -69,7 +70,7 @@ describe("createUserRecordsFromCognito (same rows as the OnUserRegister Lambda)"
       userLastName: "Lovelace",
       userAvatarUri: "",
       userPreferredLocale: "en",
-      isProfileComplete: false,
+      isProfileComplete: true, // Z10: both names known
     });
     expect(info).not.toHaveProperty("userPlan"); // the Lambda doesn't write it
     expect(cog).toEqual({
@@ -94,6 +95,34 @@ describe("createUserRecordsFromCognito (same rows as the OnUserRegister Lambda)"
       sk: `PROFILE#COGNITO_DATA#${SUB}`,
     });
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+  });
+
+  it("Z10: takes given_name / family_name from sign-up or Google and marks the profile complete", async () => {
+    tableWith();
+    ddb.on(TransactWriteCommand).resolves({});
+    await createUserRecordsFromCognito(attrs({ given_name: " Mary Ann ", family_name: "Smith-Jones", "custom:userName": "Old Name" }));
+    const info = ddb.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems![0].Put!.Item!;
+    expect(info).toMatchObject({ userFirstName: "Mary Ann", userLastName: "Smith-Jones", isProfileComplete: true });
+  });
+
+  it("Z10: a joined login fills a profile with no name, never replaces one", async () => {
+    tableWith({ emailRows: [{ pk: "USER#EXISTING", sk: "PROFILE#COGNITO_DATA#other-sub", userEmail: "new@example.com" }] });
+    ddb.on(PutCommand).resolves({});
+    ddb.on(UpdateCommand).resolves({});
+    await createUserRecordsFromCognito(attrs({ given_name: "Ada", family_name: "Lovelace" }));
+    const upd = ddb.commandCalls(UpdateCommand)[0].args[0].input;
+    expect(upd.Key).toEqual({ pk: "USER#EXISTING", sk: "PROFILE#INFO" });
+    expect(upd.ConditionExpression).toContain("userFirstName = :empty");
+    expect(upd.ExpressionAttributeValues).toMatchObject({ ":first": "Ada", ":last": "Lovelace" });
+
+    // Already named: the condition fails and that's fine
+    ddb.on(UpdateCommand).rejects(Object.assign(new Error("x"), { name: "ConditionalCheckFailedException" }));
+    await expect(createUserRecordsFromCognito(attrs({ given_name: "Ada", family_name: "Lovelace" }))).resolves.toBe("EXISTING");
+
+    // No name on the new login: nothing to fill
+    ddb.resetHistory();
+    await createUserRecordsFromCognito(attrs());
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
   });
 
   it("writes nothing when the email isn't verified", async () => {
@@ -208,5 +237,18 @@ describe("GET /user/get-my-profile", () => {
       .send({ fcmToken: "t" });
     expect(res.status).toBe(404);
     expect(res.body.code).toBe("PROFILE_NOT_FOUND");
+  });
+});
+
+describe("namesFromCognito (Z10)", () => {
+  it.each([
+    [{ given_name: "Ada", family_name: "Lovelace" }, "Ada", "Lovelace"],
+    [{ given_name: "Cher" }, "Cher", ""],
+    [{ "custom:userName": "Mary Ann Smith" }, "Mary", "Ann Smith"],
+    [{ "custom:userName": "  " }, "", ""],
+    [{ given_name: "A\u0000b  c", family_name: "x".repeat(80) }, "A b c", "x".repeat(50)],
+    [{}, "", ""],
+  ])("%j", (a, first, last) => {
+    expect(namesFromCognito(a as Record<string, string>)).toEqual({ firstName: first, lastName: last });
   });
 });

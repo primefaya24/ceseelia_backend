@@ -306,7 +306,7 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       12-21, ≈ C$225) is approved and scheduled. Settings, results, decisions and next steps are in
       `marketing.md`; keep them there, not here.
 - [ ] Z4. **Lint warnings (Claude, 9.7):** clear the remaining legacy warnings in both repos.
-- [ ] Z5. **Link-before-verify fix (Claude, 1.1c):** must land before any social sign-in
+- [~] Z5. **Link-before-verify fix (Claude, 1.1c):** _OnUserRegister writes nothing for an unverified email; on dev 2026-12-09._ must land before any social sign-in
       ("Sign in with Google") is added.
 - [ ] Z6. **Webapp Stage 9 (Claude):** accessibility pass (9.2: keyboard, focus traps, contrast
       with custom colours) and error tracking with a global error page (9.4).
@@ -320,12 +320,13 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       hour, always 204) adds one to `APP_SIGN_UP_VIEW / VIEW#<source>#<campaign>`; the webapp sends it
       once per tab when the form opens; Admin › Users › "Where sign-ups come from" has a "Form
       opened" column. A count per campaign only: no person, IP, cookie or time. _On dev 2026-12-09._
-- [ ] Z10. **Names at sign-up (owner, 2026-12-09):** required First name and Last name on the
+- [~] Z10. **Names at sign-up (owner, 2026-12-09):** required First name and Last name on the
       sign-up form, sent as Cognito's standard `given_name` / `family_name` (client WriteAttributes,
       CloudFormation); `OnUserRegister` and the backend's fallback write them to
       `userFirstName` / `userLastName` (old `custom:userName` kept as a fallback, without the split
       bug). "Confirm password" dropped for a show/hide button; the password message stops asking
-      for an uppercase letter (the pool doesn't require one).
+      for an uppercase letter (the pool doesn't require one). _On dev 2026-12-09 (CloudFormation, Lambda, backend fallback,
+      webapp); prod needs the CloudFormation prod stack first, then the webapp._
 - [ ] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** owner: Google Cloud consent screen +
       web OAuth client, secret into Secrets Manager. Claude: Google identity provider (email,
       email_verified, given_name, family_name), callback `https://<app>/auth/callback`, no implicit

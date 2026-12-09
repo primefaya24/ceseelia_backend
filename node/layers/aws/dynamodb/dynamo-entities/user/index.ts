@@ -12,6 +12,7 @@ import * as ULID from "ulid";
 import {appConstants} from "../../../../../constants";
 import {DB_TABLE_NAME} from "../../../../../config";
 import { log } from "../../../../core/logger";
+import { namesComplete, namesFromCognito, UserNames } from "../../../../core/user-names";
 
 // Initialize DynamoDB Document Client
 const dynamoDbDocumentClient: DynamoDBDocumentClient = DynamoDBDocumentClient.from(
@@ -47,6 +48,31 @@ export class UserDeactivatedError extends Error {
  * `attrs` must come from the user pool (getCognitoUserAttributes), never from a request.
  * Returns the user's ID, or null if the email isn't verified (nothing is written then).
  */
+/*
+ * Z10: a second sign-in method (Google) joined to an account that has no name yet gives it that
+ * login's name. A name the person already has is never changed.
+ */
+async function fillEmptyNames(userId: string, names: UserNames, tableName: string | undefined): Promise<void> {
+    if (!namesComplete(names)) return;
+    try {
+        await dynamoDbDocumentClient.send(
+            new UpdateCommand({
+                TableName: tableName,
+                Key: {
+                    pk: appConstants.DYNAMO_ENTITY_USER + "#" + userId,
+                    sk: appConstants.DYNAMO_ENTITY_PROFILE + "#" + appConstants.DYNAMO_ENTITY_INFO,
+                },
+                UpdateExpression: "SET userFirstName = :first, userLastName = :last, isProfileComplete = :true",
+                ConditionExpression:
+                    "attribute_exists(pk) AND (attribute_not_exists(userFirstName) OR userFirstName = :empty) AND (attribute_not_exists(userLastName) OR userLastName = :empty)",
+                ExpressionAttributeValues: { ":first": names.firstName, ":last": names.lastName, ":true": true, ":empty": "" },
+            })
+        );
+    } catch (e) {
+        if ((e as { name?: string })?.name !== "ConditionalCheckFailedException") throw e;
+    }
+}
+
 export async function createUserRecordsFromCognito(
     attrs: Record<string, string>,
     tableName: string | undefined = DEFAULT_TABLE_NAME,
@@ -57,8 +83,8 @@ export async function createUserRecordsFromCognito(
         return null;
     }
 
-    // Names and social provider, parsed like the Lambda does
-    const [firstName = "", lastName = ""] = (attrs["custom:userName"] ?? "").split(" ");
+    // Names (Z10) and social provider, parsed like the Lambda does
+    const names = namesFromCognito(attrs);
     let providerName = "";
     let providerType = "";
     let providerUserId = "";
@@ -90,6 +116,7 @@ export async function createUserRecordsFromCognito(
         const userId: string = existing[0]["pk"].split("#")[1];
         if (!existing.some((row) => row["sk"].split("#")[2] === cognitoId)) {
             await dynamoDbDocumentClient.send(new PutCommand({ TableName: tableName, Item: cognitoRow(userId) }));
+            await fillEmptyNames(userId, names, tableName);
         }
         return userId;
     }
@@ -108,10 +135,10 @@ export async function createUserRecordsFromCognito(
                     sk: appConstants.DYNAMO_ENTITY_PROFILE + "#" + appConstants.DYNAMO_ENTITY_INFO,
                     userEmailAddress: email,
                     userAvatarUri: "",
-                    userFirstName: firstName,
-                    userLastName: lastName,
+                    userFirstName: names.firstName,
+                    userLastName: names.lastName,
                     userPreferredLocale: appConstants.LOCALE_EN,
-                    isProfileComplete: false,
+                    isProfileComplete: namesComplete(names),
                     userCreatedAt: Date.now(),
                 }),
                 put(cognitoRow(userId)),
