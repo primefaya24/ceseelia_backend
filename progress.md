@@ -330,8 +330,11 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
 - [~] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** _On dev 2026-12-09: Google provider
       (one Google client per stage, keys in `ceseelia/<stage>`), code flow only, `/auth/callback`, the button
       and the in-app browser tip. Cognito refuses `email_verified` as a write attribute, so users can't set
-      it. Still to check on the owner's first Google test: `email_verified` arrives as true, and whether
-      PostConfirmation ran (else the backend fallback made the rows)._ owner: Google Cloud consent screen +
+      it. Owner's first Google test (desktop, 2026-12-09): `email_verified` arrives as
+      true, PostConfirmation runs for Google sign-ups, names filled. On a phone, dev can't finish: the dev
+      site's API is http://localhost:3100 (the laptop), and Cognito only takes https or localhost return
+      addresses, so kickstart's wifi / tunnel modes can't do Google. Test phones on prod. Also: the stacks
+      were still on nodejs18.x (SAM keeps old parameter values); pinned to nodejs22.x, dev done._ owner: Google Cloud consent screen +
       web OAuth client, secret into Secrets Manager. Claude: Google identity provider (email,
       email_verified, given_name, family_name), callback `https://<app>/auth/callback`, no implicit
       flow, login domain **`auth.ceseelia.com`**; Lambda links only verified emails and never
