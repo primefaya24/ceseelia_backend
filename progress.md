@@ -2516,6 +2516,7 @@ anywhere (editor, storefront, cart, checkout, emails), so other shops see no cha
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | Item details (owner): `storeItemDetails` label/value facts per item (≤ 20, labels ≤ 30, values ≤ 150), cleaned on save, removed when empty, read by the AI store check and its fingerprint. On dev for the owner's QA; not in prod yet. |
 | 2026-12-09 | Stage AA made to order (§6h): personalisation fields (TEXT params, no emoji, flat extra price), option prices, making time with a ship estimate on quotes, orders, emails and the merchant's "Ship by". All behind Settings › Made to order (off by default). On dev for the owner's QA; not in prod yet. |
 | 2026-12-09 | **Prod release** (owner's OK): W.9 Lloydminster GST only on its Saskatchewan side. Webapp first, then backend; API healthy. |
 | 2026-12-09 | W.9 Lloydminster's Saskatchewan side taxed GST only (no PST), on dev; not in prod yet. Lloydminster paid ad held (marketing.md M7b). |
