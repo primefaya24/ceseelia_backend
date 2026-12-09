@@ -1889,15 +1889,44 @@ cards working.
 ### X.6 Legal (owner + Claude)
 
 - [x] X.6a Terms: the store owes the balance, not Ceseelia; what happens if a store closes.
-- [ ] X.6b Accountant: no tax on selling a card, and how unspent balances are recorded.
+- [x] X.6b Accountant: no tax on selling a card, and how unspent balances are recorded. OK (owner, 2026-12-08).
 - [ ] X.6c Check cash-out rules for small balances (Quebec, some US states) and required wording.
 
 ### X.7 Tests and release
 
 - [x] X.7a Tests: two people spending one card at once, repeated webhooks, expired checkouts, part
       payments, refunds, disputes, guessing limits, another store's code.
-- [ ] X.7b End-to-end in Stripe test mode on dev, then the owner's QA.
+- [x] X.7b End-to-end in Stripe test mode on dev, then the owner's QA. Done (2026-12-08).
 - [ ] X.7c Release (**ask the owner before prod**).
+
+---
+
+## 6g. Stage Y — Custom orders (owner, 2026-12-08)
+
+A shopper asks for something that isn't in the store; the request is a chat, the store answers with a
+price, and the shopper pays it at the normal checkout. **Built 2026-12-08, on dev for the owner's QA.
+Not in prod: released after the owner confirms, separate from W.3–W.7 and gift cards.**
+
+### Y.0 Decisions (owner, 2026-12-08)
+
+"Send a price" is part of it; every plan; a store with no products can go live with custom orders on.
+Off by default. Prices: 1.00 to 10,000.00 in the store's main currency, payable for 3, 7 (default), 14
+or 30 days, once, withdrawable. Deposits later (two prices for now).
+
+### Y.1 Backend
+
+- [x] Y.1a `general.customOrders` {enabled, intro}; Go Live's ITEMS step passes with it on; the AI store
+      check reads the name, logo and intro when there are no items.
+- [x] Y.1b Requests are INQUIRY conversations with `custom`; 409 CUSTOM_ORDERS_OFF. Photos follow as a
+      second message (no anonymous upload route).
+- [x] Y.1c Offers: `STORE#<id>` / `CONVO_OFFER#<conversationId>#<offerId>`, written with their message,
+      emailed every time. An offer isn't marked paid: its last order says so.
+- [x] Y.1d Quote and create-order take `offer` + `X-Conversation-Token`: priced by `priceLines` as a
+      one-item store (`offerStore`), so tax, delivery, gift cards, points and commission are the same.
+      Paid once: an unfinished try is closed at Stripe first, and the order's transaction claims the offer.
+- [x] Y.1e Orders with `storeOrderOffer`: no stock change, not in best sellers, reviews say "Custom
+      order" (the title can be personal). The order's token opens the conversation.
+- [ ] Y.2 Owner's QA on dev, then prod on the owner's confirmation.
 
 ---
 
@@ -2400,6 +2429,7 @@ cards working.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | Stage Y custom orders (§6g) built and tested, on dev for the owner's QA; not in prod yet. Gift cards: owner's QA done, accountant OK. |
 | 2026-12-08 | Stage X gift cards built and tested, on dev for the owner's QA; not in prod yet (accountant's OK first). |
 | 2026-12-08 | Stage X gift cards planned (§6f), decisions settled with the owner; not started. |
 | 2026-12-08 | W.7 postal code checked against the province / state, on dev; not in prod yet. |

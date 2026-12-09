@@ -1415,7 +1415,7 @@ export async function getStoreMainCurrency(storeId: string): Promise<string> {
   const res = await dynamoDbDocumentClient.send(
     new GetCommand({ TableName: DEFAULT_TABLE_NAME, Key: storeKey(storeId, appConstants.DYNAMO_ENTITY_SETTINGS), ProjectionExpression: "currencies" })
   );
-  return mainCurrency(res.Item?.currencies) ?? "";
+  return mainCurrency(res.Item?.currencies ?? []) ?? "";
 }
 
 /* L.7: just the store's rewards settings (null if the store is gone). */
