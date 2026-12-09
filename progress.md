@@ -306,7 +306,7 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       12-21, ≈ C$225) is approved and scheduled. Settings, results, decisions and next steps are in
       `marketing.md`; keep them there, not here.
 - [ ] Z4. **Lint warnings (Claude, 9.7):** clear the remaining legacy warnings in both repos.
-- [~] Z5. **Link-before-verify fix (Claude, 1.1c):** _OnUserRegister writes nothing for an unverified email; on dev 2026-12-09._ must land before any social sign-in
+- [x] Z5. **Link-before-verify fix (Claude, 1.1c):** _OnUserRegister writes nothing for an unverified email; on dev 2026-12-09._ must land before any social sign-in
       ("Sign in with Google") is added.
 - [ ] Z6. **Webapp Stage 9 (Claude):** accessibility pass (9.2: keyboard, focus traps, contrast
       with custom colours) and error tracking with a global error page (9.4).
@@ -315,19 +315,19 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       swaps it in `ceseelia/prod`; restart the API. Today's key has full access.
 - [ ] Z8. **USD bank account (owner):** add one in Stripe (Settings › Payouts) once USD income is
       meaningful, to skip the conversion fee; AUD keeps converting to CAD.
-- [~] Z9. **Sign-up form views (owner, 2026-12-09):** 9 Meta Leads (sign-up clicks) but no sign-up,
+- [x] Z9. **Sign-up form views (owner, 2026-12-09):** 9 Meta Leads (sign-up clicks) but no sign-up,
       and nothing showed whether the form even loaded. `POST /user/sign-up-view` (public, 10 per IP an
       hour, always 204) adds one to `APP_SIGN_UP_VIEW / VIEW#<source>#<campaign>`; the webapp sends it
       once per tab when the form opens; Admin › Users › "Where sign-ups come from" has a "Form
       opened" column. A count per campaign only: no person, IP, cookie or time. _On dev 2026-12-09._
-- [~] Z10. **Names at sign-up (owner, 2026-12-09):** required First name and Last name on the
+- [x] Z10. **Names at sign-up (owner, 2026-12-09):** required First name and Last name on the
       sign-up form, sent as Cognito's standard `given_name` / `family_name` (client WriteAttributes,
       CloudFormation); `OnUserRegister` and the backend's fallback write them to
       `userFirstName` / `userLastName` (old `custom:userName` kept as a fallback, without the split
       bug). "Confirm password" dropped for a show/hide button; the password message stops asking
       for an uppercase letter (the pool doesn't require one). _On dev 2026-12-09 (CloudFormation, Lambda, backend fallback,
       webapp); prod needs the CloudFormation prod stack first, then the webapp._
-- [~] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** _On dev 2026-12-09: Google provider
+- [x] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** _On dev 2026-12-09: Google provider
       (one Google client per stage, keys in `ceseelia/<stage>`), code flow only, `/auth/callback`, the button
       and the in-app browser tip. Cognito refuses `email_verified` as a write attribute, so users can't set
       it. Owner's first Google test (desktop, 2026-12-09): `email_verified` arrives as
@@ -2457,6 +2457,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | **Prod release** (owner's OK), in order: CloudFormation (Google provider, `auth.ceseelia.com`, names writable, code flow only, CSP, OnUserRegister verified-only + names, Node 22), backend (Z9 form views, Z10 names fallback), webapp (Z9, Z10 form, Z11 Google button + `/auth/callback` + in-app browser tip, auth page scroll fix). Checked: domain ACTIVE, Google redirect with the prod client, API health, new route, live pages. |
 | 2026-12-09 | Z9 sign-up form views on dev; Z10 names at sign-up and Z11 Google sign-in planned with the owner (decisions in §0). |
 | 2026-12-08 | **Prod release** (owner's OK): W.3–W.7, gift cards (X), custom orders (Y). `AddressLookups` added to `CeseeliaServerRole`. No accountant's OK on the W.6 tax rules on record yet. |
 | 2026-12-08 | Stage Y custom orders (§6g) built and tested, on dev for the owner's QA; not in prod yet. Gift cards: owner's QA done, accountant OK. |

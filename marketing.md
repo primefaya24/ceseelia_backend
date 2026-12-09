@@ -106,3 +106,4 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
   prod first. The owner is telling the current merchants personally.
 - **2026-12-07:** campaign 1 approved; start moved to 07:00 MST the same day.
 - **2026-12-09:** posts 1–3 posted (files deleted); batch 2 of seven page posts made in `posts/`.
+- **2026-12-09:** 9 Meta Leads (sign-up clicks) but no sign-up and no attempt in Cognito since the ad began. In prod the same day: Admin › Users counts **Form opened** per campaign (from now on, once per tab), and sign-up is shorter: names, no confirm password, Continue with Google (hidden inside Facebook / Instagram's browser, where Google refuses, with an "open in your browser" tip). Compare form views with sign-ups at the Dec 10–11 check.
