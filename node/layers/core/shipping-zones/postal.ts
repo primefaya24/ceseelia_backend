@@ -66,5 +66,9 @@ export function postalMismatch(to: { country: string; region?: string; postalCod
   if (real.length === 0) return `Check the ${CODE_NAME[to.country]}.`;
   if (real.includes(region)) return null;
   const name = CODE_NAME[to.country];
-  return `${name[0].toUpperCase()}${name.slice(1)} ${code} is in ${real.map((r) => names[r]).join(" or ")}, not ${names[region]}. Check your address.`;
+  const Name = `${name[0].toUpperCase()}${name.slice(1)}`;
+  // DC, the territories and military addresses (the table still knows them) aren't delivered to.
+  const known = real.filter((r) => names[r]);
+  if (known.length === 0) return `${Name} ${code} isn't in one of the 50 states. This store can't deliver there.`;
+  return `${Name} ${code} is in ${known.map((r) => names[r]).join(" or ")}, not ${names[region]}. Check your address.`;
 }

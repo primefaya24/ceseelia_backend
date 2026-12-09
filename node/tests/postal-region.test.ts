@@ -14,6 +14,10 @@ describe("postal code and province / state (W.7)", () => {
     expect(no("US", "TX", "10118")).toBe("ZIP code 10118 is in New York, not Texas. Check your address.");
     expect(no("CA", "ON", "t9v 0w2")).toBe("Postal code T9V 0W2 is in Alberta, not Ontario. Check your address.");
     expect([no("US", "TX", "00000"), no("US", "Nowhere", "10118")]).toEqual(["Check the ZIP code.", "Check the state in your address."]);
-    expect([no("US", "new york", "10118"), no("AU", "ACT", "2620"), no("CA", "", "T9V 0W2"), no("CA", "AB", "")]).toEqual([null, null, null, null]);
+    // DC, territories and military ZIPs: only the 50 states are delivered to (2026-12-09).
+    expect(no("US", "VA", "20001")).toBe("ZIP code 20001 isn't in one of the 50 states. This store can't deliver there.");
+    expect(no("US", "TX", "00901")).toBe("ZIP code 00901 isn't in one of the 50 states. This store can't deliver there.");
+    expect(no("US", "MD", "20588")).toBe(null);
+    expect([no("US", "new york", "10118"),no("AU", "ACT", "2620"), no("CA", "", "T9V 0W2"), no("CA", "AB", "")]).toEqual([null, null, null, null]);
   });
 });

@@ -298,6 +298,12 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
 - [x] W.7 **Postal code must match the province / state (owner, 2026-12-08):** `priceLines` refuses a
       delivery whose postal code isn't in the province / state picked (`shipping-zones/postal.ts`), so a
       cheaper place can't be picked for the fee or tax. The table was checked against GeoNames' lists.
+- [x] W.8 **Places list and "Ships to" at checkout (owner, 2026-12-09):** only Canada's 13 provinces and
+      territories, the 50 US states (DC, territories and military codes removed) and Australia's 8, both repos.
+      A ZIP outside the 50 states: "isn't in one of the 50 states". The editor drops removed codes from saved
+      zones on the next save. Checkout (WA): one line under Delivery address ("Ships across Canada · 40 US
+      states"; names up to 3, "except" up to 3 missing, else a count) and "See where" opens a bottom sheet
+      with the whole list (`ships-to-sheet`). _On dev; waiting for the owner's QA._
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2457,6 +2463,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | W.8 places list (50 states only) and checkout's "Ships to" line + sheet, on dev for the owner's QA; not in prod yet. |
 | 2026-12-09 | **Prod release** (owner's OK), in order: CloudFormation (Google provider, `auth.ceseelia.com`, names writable, code flow only, CSP, OnUserRegister verified-only + names, Node 22), backend (Z9 form views, Z10 names fallback), webapp (Z9, Z10 form, Z11 Google button + `/auth/callback` + in-app browser tip, auth page scroll fix). Checked: domain ACTIVE, Google redirect with the prod client, API health, new route, live pages. |
 | 2026-12-09 | Z9 sign-up form views on dev; Z10 names at sign-up and Z11 Google sign-in planned with the owner (decisions in §0). |
 | 2026-12-08 | **Prod release** (owner's OK): W.3–W.7, gift cards (X), custom orders (Y). `AddressLookups` added to `CeseeliaServerRole`. No accountant's OK on the W.6 tax rules on record yet. |

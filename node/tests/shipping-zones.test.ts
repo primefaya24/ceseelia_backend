@@ -95,3 +95,13 @@ describe("shipping zones (W.5)", () => {
     expect(moved[0]).toEqual({ country: "CA", regions: ["AB"], fees: { USD: 1200 }, freeOver: { USD: 8000 } });
   });
 });
+
+describe("the places list (2026-12-09)", () => {
+  it("has the 13 provinces and territories, the 50 states and Australia's 8, nothing else", async () => {
+    const { REGIONS } = await import("../layers/core/shipping-zones/regions");
+    expect(Object.keys(REGIONS.CA)).toHaveLength(13);
+    expect(Object.keys(REGIONS.US)).toHaveLength(50);
+    expect(Object.keys(REGIONS.AU)).toHaveLength(8);
+    for (const code of ["DC", "PR", "GU", "VI", "AS", "MP", "AA", "AE", "AP"]) expect(REGIONS.US[code]).toBeUndefined();
+  });
+});
