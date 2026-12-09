@@ -81,6 +81,7 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
 |---|---|
 | Paid Facebook/Instagram ad | `utm_source=facebook&utm_medium=paid&utm_campaign=<city>` |
 | Facebook page and its posts | `utm_source=facebook&utm_campaign=page` |
+| Direct messages to merchants (owner, 2026-12-09) | `utm_source=facebook&utm_medium=dm&utm_campaign=outreach` |
 
 ## Files (`~/Documents/ceseelia_ads`, on the owner's computer only, not in git)
 - Ad images: `feed-4x5`, `square-1x1`, `story-9x16`, `wide-191x1` (.png). Campaign 1 uses the last three.
