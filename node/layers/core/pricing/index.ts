@@ -3,6 +3,7 @@ import { AppliedFx, appliedFx, currentFxRates } from "../fx";
 import { DeliveryDistance, DeliveryOffer, deliveryOffer } from "../local-delivery";
 import type { RewardsDiscount } from "../rewards";
 import { regionOf, ShipTo } from "../shipping-zones";
+import { postalMismatch } from "../shipping-zones/postal";
 import { REGIONS } from "../shipping-zones/regions";
 import { homeTaxPercent, isForeignPostalCode } from "../tax/home";
 import {
@@ -155,7 +156,7 @@ export interface Quote {
   /**
    * Whole-quote problem. CURRENCY_NOT_OFFERED: nothing is priced (lines empty).
    * FULFILMENT_UNAVAILABLE: the lines are priced, but the chosen method isn't offered.
-   * INVALID_POSTAL_CODE (4.4): a delivery postal code was given but isn't a Canadian one;
+   * INVALID_POSTAL_CODE (4.4): a delivery postal code was given but isn't a Canadian one, or (W.7) isn't in the province / state picked;
    * everything else is priced, tax is 0.
    */
   error: { code: QuoteErrorCode; message: string } | null;
@@ -439,8 +440,10 @@ export function priceLines(
     : Math.min(goods, opts.rewards.kind === "MONEY" ? Math.max(0, Math.floor(opts.rewards.minor)) : percentOf(goods, opts.rewards.percent));
   const taxable = goods - rewardsMinor + deliveryMinor;
   const tax = taxFor(f, chosen?.method ?? null, taxable, opts.postalCode, opts.locationProvince ?? null, opts.shipTo);
+  // W.7: the postal code must be in the province / state picked.
+  const mismatch = delivering && opts.shipTo ? postalMismatch(opts.shipTo) : null;
   const error: Quote["error"] = chosen
-    ? (tax.error ?? delivering?.error ?? null)
+    ? (tax.error ?? (mismatch ? { code: "INVALID_POSTAL_CODE" as const, message: mismatch } : null) ?? delivering?.error ?? null)
     : {
         code: "FULFILMENT_UNAVAILABLE",
         message: wanted === "DELIVERY" ? `This store doesn't deliver in ${currency}.` : "This store doesn't offer pickup.",

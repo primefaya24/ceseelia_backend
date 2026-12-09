@@ -195,6 +195,9 @@ describe("POST /customer/create-order (5.4)", () => {
     });
     // Ontario postal code: HST 13% on 2749 + 500
     const expected = 2749 + 500 + Math.round((2749 + 500) * 0.13);
+    // W.7: a Toronto postal code can't be sent as Alberta.
+    const mixed = await post(body({ fulfilment: "DELIVERY", address: { ...ADDRESS, postalCode: "M5V 2T6" }, expectedTotalMinor: expected }));
+    expect([mixed.status, mixed.body.code, mixed.body.message]).toEqual([409, "CART_INVALID", "Postal code M5V 2T6 is in Ontario, not Alberta. Check your address."]);
     const res = await post(body({ fulfilment: "DELIVERY", address: { ...ADDRESS, region: "ON", postalCode: "M5V 2T6" }, expectedTotalMinor: expected }));
     expect(res.status).toBe(200);
     expect(savedOrder().storeOrderTaxRegion).toMatchObject({ province: "ON", estimated: false });

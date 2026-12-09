@@ -295,6 +295,9 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       `layers/core/tax/home.ts`. Canadian stores: prices may include tax; they ship abroad where they set a
       fee, untaxed. FLAT stays for older stores until they answer the question. `localDelivery` also keeps
       the store's country and province / state. **Before the prod push:** an accountant should check the rules.
+- [~] W.7 **Postal code must match the province / state (owner, 2026-12-08):** `priceLines` refuses a
+      delivery whose postal code isn't in the province / state picked (`shipping-zones/postal.ts`), so a
+      cheaper place can't be picked for the fee or tax. The table was checked against GeoNames' lists.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2314,6 +2317,7 @@ monthly option. Each task names its side: **BE** (this repo), **WA** (webapp, it
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | W.7 postal code checked against the province / state, on dev; not in prod yet. |
 | 2026-12-08 | W.6 one Delivery and tax card, tax by place, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.5 shipping zones, built and tested on dev; not in prod yet. |
 | 2026-12-08 | W.4 local delivery by distance, free over an amount, built and tested on dev; not in prod yet. |
