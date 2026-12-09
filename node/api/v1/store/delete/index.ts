@@ -58,7 +58,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
         if (orders !== "NONE") {
             res.status(409).send(
                 orders === "PAID"
-                    ? { code: "HAS_PAID_ORDERS", message: "This store has paid orders, which are kept for tax records, so it can't be deleted. Suspend it instead." }
+                    ? { code: "HAS_PAID_ORDERS", message: "This store has paid orders or gift cards, which are kept for tax records, so it can't be deleted. Suspend it instead." }
                     : { code: "ORDER_PENDING", message: "A shopper may be paying for an order right now. Try again in an hour." }
             );
             return;

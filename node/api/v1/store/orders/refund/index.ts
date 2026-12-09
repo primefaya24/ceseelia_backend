@@ -9,7 +9,9 @@ import {
   StoreOrder,
   StoreOrderRefund,
 } from "../../../../../layers/core/interfaces/store";
-import { appendOrderRefund, getOrderById } from "../../../../../layers/aws/dynamodb/dynamo-entities/order";
+import * as ULID from "ulid";
+import { splitRefund } from "../../../../../layers/core/gift-cards";
+import { appendOrderRefund, getOrderById, refundToGiftCard } from "../../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { syncOrderRefunds } from "../../../../../layers/payments/refund-sync";
 import {
   createOrderRefund,
@@ -29,6 +31,8 @@ import { log } from "../../../../../layers/core/logger";
  * the merchant was looking at; the refund only happens from it, and it names the idempotency key,
  * so a double click makes one refund. Afterwards the order's refunds are synced from Stripe
  * (6.4b, `syncOrderRefunds`); a refund of the whole remainder makes the order REFUNDED.
+ * Stage X: an order paid partly with a gift card is refunded to the bank card first, then back onto
+ * the gift card (each its own entry in `storeOrderRefunds`).
  * The platform keeps its fee (`REFUND_APPLICATION_FEE`). Stock isn't put back.
  *
  *   - 409 NOT_REFUNDABLE { order }: unpaid, cancelled or already refunded in full.
@@ -104,14 +108,17 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
   const seenRefundedMinor = req.body.refundedMinor as number;
   const reason = (req.body.reason ?? null) as StripeRefundReason | null;
   try {
-    const order = await getOrderById(orderId);
+    let order = await getOrderById(orderId);
     if (!order || order.storeId !== storeId) {
       notFound(res);
       return;
     }
+    // The split below needs both refunded amounts as they are now.
+    if (order.storeOrderGiftCard) order = (await syncOrderRefunds(orderId)) ?? order;
+    const gift = order.storeOrderGiftCard;
     const paymentIntentId = order.storeOrderStripe?.paymentIntentId ?? "";
     const stripeAccount = order.storeOrderStripe?.accountId ?? "";
-    if (!REFUNDABLE_ORDER_STATUSES.includes(order.storeOrderStatus) || !paymentIntentId || !stripeAccount) {
+    if (!REFUNDABLE_ORDER_STATUSES.includes(order.storeOrderStatus) || ((!paymentIntentId || !stripeAccount) && !gift)) {
       conflict(res, "NOT_REFUNDABLE", "This order can't be refunded.", order);
       return;
     }
@@ -130,18 +137,27 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
 
     const auth = getAuth(res);
     const by = auth.isAdmin ? "ADMIN" : (auth.userId ?? auth.cognitoId);
-    let result;
+    const split = gift
+      ? splitRefund(amountMinor, {
+          totalMinor: order.storeOrderTotalMinor,
+          giftMinor: gift.amountMinor,
+          refundedMinor: order.storeOrderRefundedMinor ?? 0,
+          giftRefundedMinor: gift.refundedMinor,
+        })
+      : { bankMinor: amountMinor, giftMinor: 0 };
+    const entries: StoreOrderRefund[] = [];
     try {
-      result = await createOrderRefund({
+      const result = split.bankMinor > 0 && (await createOrderRefund({
         stripeAccount,
         paymentIntentId,
-        amountMinor,
+        amountMinor: split.bankMinor,
         orderId,
         storeId,
         by,
         ...(reason ? { reason } : {}),
-        idempotencyKey: `ceseelia-refund-${orderId}-${seenRefundedMinor}-${amountMinor}`,
-      });
+        idempotencyKey: `ceseelia-refund-${orderId}-${seenRefundedMinor}-${split.bankMinor}`,
+      }));
+      if (result) entries.push({ refundId: result.refundId, amountMinor: split.bankMinor, status: result.status, reason, at: Date.now(), by });
     } catch (e) {
       if (e instanceof PaymentsNotConfiguredError) {
         res.status(503).send({ code: "PAYMENTS_NOT_CONFIGURED", message: "Payments aren't available right now." });
@@ -159,24 +175,43 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     }
 
     // The money has moved; from here on, record it as best we can (the webhook syncs it too).
-    const entry: StoreOrderRefund = { refundId: result.refundId, amountMinor, status: result.status, reason, at: Date.now(), by };
     let current: StoreOrder | null = null;
     try {
-      await appendOrderRefund(order, entry);
+      if (entries[0]) await appendOrderRefund(order, entries[0]);
+    } catch (e) {
+      log.error({ err: e }, `In store/orders/refund: refund ${entries[0].refundId} made, but not listed on order ${orderId}`);
+    }
+    if (split.giftMinor > 0) {
+      const back: StoreOrderRefund = { refundId: `gift_${ULID.ulid()}`, amountMinor: split.giftMinor, status: "succeeded", reason, at: Date.now(), by };
+      let done = false;
+      try {
+        done = await refundToGiftCard(order, back);
+      } catch (e) {
+        log.error({ err: e }, `In store/orders/refund: gift card part of order ${orderId} not refunded`);
+      }
+      if (done) entries.push(back);
+      // Nothing moved at all (a second click, or the write failed): say so, with the order as it is.
+      else if (entries.length === 0) {
+        conflict(res, "REFUND_CHANGED", "This order's refunds changed meanwhile.", (await getOrderById(orderId)) ?? order);
+        return;
+      }
+    }
+    const refunded = entries.reduce((n, r) => n + r.amountMinor, 0);
+    try {
       current = await syncOrderRefunds(orderId);
     } catch (e) {
-      log.error({ err: e }, `In store/orders/refund: refund ${result.refundId} made, but order ${orderId} not updated`);
+      log.error({ err: e }, `In store/orders/refund: order ${orderId} refunded, but its total not updated`);
     }
     if (!current) {
-      const refundedTotal = (order.storeOrderRefundedMinor ?? 0) + amountMinor;
+      const refundedTotal = (order.storeOrderRefundedMinor ?? 0) + refunded;
       current = {
         ...order,
         storeOrderRefundedMinor: refundedTotal,
-        storeOrderRefunds: [...(order.storeOrderRefunds ?? []), entry],
+        storeOrderRefunds: [...(order.storeOrderRefunds ?? []), ...entries],
         ...(refundedTotal >= order.storeOrderTotalMinor ? { storeOrderStatus: "REFUNDED" as const } : {}),
       };
     }
-    res.send({ order: merchantOrderView(current), refund: entry });
+    res.send({ order: merchantOrderView(current), refund: { ...entries[0], amountMinor: refunded } });
   } catch (e) {
     log.error({ err: e }, "In store/orders/refund");
     res

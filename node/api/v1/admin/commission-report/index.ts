@@ -4,9 +4,11 @@ import { appConstants } from "../../../../constants";
 import { validateAndExecuteHttpApiRoute } from "../../../../layers/core/http";
 import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cache";
 import { isTimeZone } from "../../../../layers/core/store-stats";
+import { giftCardFeeOrders } from "../../../../layers/aws/dynamodb/dynamo-entities/gift-card";
 import { mapLimit } from "../../../../layers/core/admin-stats";
 import {
   CommissionRow,
+  CommissionOrder,
   StripeFee,
   commissionCsv,
   commissionRow,
@@ -74,9 +76,10 @@ async function build(month: string, tz: string, reconcile: boolean) {
   const results = await mapLimit(stores, 8, async (s) => {
     const read = await listStatsOrders(String(s.storeId), start - 24 * 3600_000, ORDER_CAP, end);
     if (read.partial) partial = true;
+    const orders: CommissionOrder[] = [...read.orders, ...(await giftCardFeeOrders(String(s.storeId), start))]; // Stage X: commission on cards sold
     const sum = summaries[String(s.storeId)];
-    const row = commissionRow({ storeId: String(s.storeId), storeName: String(s.storeName ?? ""), plan: String(sum?.plan ?? "") }, read.orders, start, end);
-    const feeOrders = read.orders.filter(
+    const row = commissionRow({ storeId: String(s.storeId), storeName: String(s.storeName ?? ""), plan: String(sum?.plan ?? "") }, orders, start, end);
+    const feeOrders = orders.filter(
       (o) => typeof o.storeOrderPaidAt === "number" && o.storeOrderPaidAt >= start && o.storeOrderPaidAt < end && (o.storeOrderPlatformFeeMinor ?? 0) > 0
     ).length;
     return { row, feeOrders, account: sum?.stripeAccountId ?? "" };
@@ -96,7 +99,7 @@ async function build(month: string, tz: string, reconcile: boolean) {
     });
     unmatchedStripe = [...byAccount.entries()].map(([account, s]) => ({ account, count: s.count, fees: s.fees }));
   }
-  rows = rows.filter((r) => r.orders > 0 || (r.stripe?.count ?? 0) > 0).sort((a, b) => (b.commission[0]?.minor ?? 0) - (a.commission[0]?.minor ?? 0) || a.storeName.localeCompare(b.storeName));
+  rows = rows.filter((r) => r.orders > 0 || r.commission.length > 0 || (r.stripe?.count ?? 0) > 0).sort((a, b) => (b.commission[0]?.minor ?? 0) - (a.commission[0]?.minor ?? 0) || a.storeName.localeCompare(b.storeName));
   return {
     month,
     tz,

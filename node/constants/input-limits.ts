@@ -41,6 +41,8 @@ export const MAX_LENGTH = {
   city: 60,
   region: 60,
   orderNote: 500,
+  /** Stage X: the buyer's words on a gift card. */
+  giftCardMessage: 300,
   // W.3: parcel tracking on a shipped delivery
   trackingNumber: 40,
   trackingCarrierName: 40,

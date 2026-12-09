@@ -131,6 +131,8 @@ export const SERVER_WATCH_CHECK_FOR_LOST_ORDERS_INTERVAL: number = 10 * 60 * 100
 export const FX_REFRESH_INTERVAL: number = 3 * 60 * 60 * 1000;
 export const ITEM_CHECK_SWEEP_INTERVAL: number = 60 * 1000;
 /* L.10: emails to stores about shopper messages unread for 30 minutes. */
+// Stage X: gift cards whose send date has come
+export const GIFT_CARD_SWEEP_INTERVAL: number = 60 * 1000;
 export const MESSAGE_EMAIL_SWEEP_INTERVAL: number = 60 * 1000;
 /* 9.8 phase 2: stores' own domains move through DNS → certificate → live (and plan checks). */
 export const CUSTOM_DOMAIN_SWEEP_INTERVAL: number = 60 * 1000;

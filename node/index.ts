@@ -6,6 +6,8 @@ import { sweepLostOrders } from './layers/payments/order-sweep';
 import { sweepItemChecks } from './layers/core/store-validation/item-check';
 import { sweepMessageEmails } from './layers/notifications/message-notify';
 import { refreshLiveDomains, sweepCustomDomains } from './layers/custom-domains';
+import { sweepPendingGiftCards } from './layers/payments/gift-card-sale';
+import { sweepDueGiftCards } from './layers/notifications/gift-card-emails';
 import { registerTimer } from './layers/core/utils';
 import { refreshFxRates } from './layers/core/fx/refresh';
 import { log } from "./layers/core/logger";
@@ -49,6 +51,14 @@ checkStripeConfig()
                 const r = await sweepMessageEmails();
                 if (r.sent + r.failed > 0) {
                     log[r.failed > 0 ? 'warn' : 'info']({ ...r }, '[messages] store email sweep');
+                }
+            }));
+            // Stage X: gift cards to email today, and card sales whose webhook never came.
+            timers.push(registerTimer(appConfig.GIFT_CARD_SWEEP_INTERVAL, async () => {
+                const due = await sweepDueGiftCards();
+                const pending = await sweepPendingGiftCards();
+                if (due.sent + due.failed + pending.paid + pending.failed > 0) {
+                    log[due.failed + pending.failed > 0 ? 'warn' : 'info']({ due, pending }, '[gift cards] sweep');
                 }
             }));
             // 9.8 phase 2: stores' own domains (DNS → certificate → live, plan checks, clean-ups).

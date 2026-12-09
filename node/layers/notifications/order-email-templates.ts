@@ -41,11 +41,11 @@ export function money(minor: number, currency: string): string {
 }
 
 const e = escapeHtml;
-const p = (html: string) => `<p style="margin:0 0 12px">${html}</p>`;
-const button = (href: string, label: string) =>
+export const p = (html: string) => `<p style="margin:0 0 12px">${html}</p>`;
+export const button = (href: string, label: string) =>
   `<p style="margin:20px 0"><a href="${e(href)}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#111827;color:#ffffff;text-decoration:none;font-weight:600">${e(label)}</a></p>`;
 
-function layout(title: string, body: string, footer: string): string {
+export function layout(title: string, body: string, footer: string): string {
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px">
 <h1 style="margin:0 0 16px;font-size:20px">${title}</h1>
@@ -55,7 +55,7 @@ ${body}
 </body></html>`;
 }
 
-const shopperFooter = (store: EmailStore) =>
+export const shopperFooter = (store: EmailStore) =>
   `${e(store.storeName)} uses Ceseelia for online orders.${store.storeEmail ? " Reply to this email to reach the store." : ""}`;
 
 function linesTable(o: StoreOrder, withTotals: boolean): string {
@@ -80,6 +80,9 @@ function linesTable(o: StoreOrder, withTotals: boolean): string {
       if (t.minor > 0) totals += row(`${e(t.label)} ${t.percent}%${o.storeOrderPricesIncludeTax ? " (included)" : ""}`, money(t.minor, c));
     }
     totals += row("Total", money(o.storeOrderTotalMinor, c), true);
+    const gift = o.storeOrderGiftCard; // Stage X
+    if (gift) totals += row(`Paid with gift card ending ${e(gift.last4)}`, money(gift.amountMinor, c));
+    if (gift && o.storeOrderTotalMinor > gift.amountMinor) totals += row("Paid by card", money(o.storeOrderTotalMinor - gift.amountMinor, c));
   }
   return `<table style="width:100%;border-collapse:collapse;margin:0 0 16px;font-size:14px">${items}${
     totals ? `<tr><td colspan="2" style="border-top:1px solid #e5e7eb;padding-top:4px"></td></tr>${totals}` : ""
@@ -168,7 +171,15 @@ export function refundEmail(o: StoreOrder, store: EmailStore, amountMinor: numbe
         p(`<strong>${e(store.storeName)}</strong> refunded <strong>${money(amountMinor, c)}</strong> for order <strong>${e(o.storeOrderCode)}</strong>${
           full ? "" : `, ${money(refunded, c)} of ${money(o.storeOrderTotalMinor, c)} so far`
         }.`),
-        p(`It goes back to the card or account you paid with. Banks usually take 5–10 business days to show it.`),
+        o.storeOrderGiftCard
+          ? p(
+              o.storeOrderGiftCard.amountMinor >= o.storeOrderTotalMinor
+                ? `It's back on your gift card ending ${e(o.storeOrderGiftCard.last4)}, ready to use.`
+                : `What you paid by card is refunded first, and banks usually take 5–10 business days to show it. ${
+                    o.storeOrderGiftCard.refundedMinor > 0 ? `${money(o.storeOrderGiftCard.refundedMinor, c)} is back on` : "Anything more goes back on"
+                  } your gift card ending ${e(o.storeOrderGiftCard.last4)}.`
+            )
+          : p(`It goes back to the card or account you paid with. Banks usually take 5–10 business days to show it.`),
         button(orderUrl, "View your order"),
       ].join(""),
       shopperFooter(store)

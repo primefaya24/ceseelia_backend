@@ -11,6 +11,7 @@ import {
 } from "../aws/dynamodb/dynamo-entities/order";
 import { updateStorePaymentsStatus } from "../aws/dynamodb/dynamo-entities/store";
 import { getStripe, getStripeSecrets, PaymentsNotConfiguredError } from "./stripe";
+import { handleGiftCardPayment, handleGiftCardSession } from "./gift-card-sale";
 import { syncOrderRefunds } from "./refund-sync";
 import { notifyOrderPaid } from "../notifications/order-emails";
 import { log } from "../core/logger";
@@ -39,6 +40,8 @@ import { log } from "../core/logger";
  *     REFUNDED when it's all of it (and back to the last step when a refund fails), each
  *     refund's status, and failed refunds in `storeOrderFailedRefunds`
  *   charge.dispute.* → the dispute's status on the order
+ *   Stage X: the same events for a gift card's own sale (`metadata.giftCardId`) go to
+ *     `gift-card-sale`: paid → the card works, refunds and disputes → its balance and freeze
  *   account.updated → the store's cached payments flags (5.2b)
  */
 
@@ -63,6 +66,7 @@ async function orderForPaymentIntent(event: Stripe.Event, paymentIntentId: strin
   if (!paymentIntentId || !event.account) return null;
   const stripe = await getStripe();
   const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {}, { stripeAccount: event.account });
+  if (await handleGiftCardPayment(event, pi)) return null;
   const order = pi.metadata?.orderId ? await getOrderById(pi.metadata.orderId) : null;
   if (!order) return null;
   if (order.storeOrderStripe.accountId !== event.account || order.storeOrderStripe.paymentIntentId !== paymentIntentId) {
@@ -73,6 +77,10 @@ async function orderForPaymentIntent(event: Stripe.Event, paymentIntentId: strin
 }
 
 export async function handleConnectEvent(event: Stripe.Event): Promise<void> {
+  if (event.type.startsWith("checkout.session.")) {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (session.metadata?.giftCardId) return handleGiftCardSession(event, session);
+  }
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {

@@ -8,6 +8,7 @@ import { isTimeZone, toRangeDays } from "../../../../layers/core/store-stats";
 import { ADMIN_STATS_DAYS, AdminStoreInput, adminStatsWindowStart, computeAdminOverview, mapLimit } from "../../../../layers/core/admin-stats";
 import { getAllStores } from "../../../../layers/aws/dynamodb/dynamo-entities/admin";
 import { getStoreSummaries, listReviewQueue } from "../../../../layers/aws/dynamodb/dynamo-entities/store-admin";
+import { giftCardFeeOrders, issuedThisMonthMinor } from "../../../../layers/aws/dynamodb/dynamo-entities/gift-card";
 import { listStatsOrders } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { listStoreMemberIds } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
 import { listItemReviewQueue } from "../../../../layers/aws/dynamodb/dynamo-entities/item-review";
@@ -57,9 +58,11 @@ async function build(tz: string, rangeDays: number): Promise<AdminOverviewData> 
   const from = adminStatsWindowStart(now, tz, rangeDays);
   let partial = false;
   const members = new Set<string>();
+  const issued: { storeId: string; storeName: string; minor: number }[] = [];
   const inputs: AdminStoreInput[] = await mapLimit(allStores, 8, async (s) => {
     const id = String(s.storeId);
-    const [read, memberIds] = await Promise.all([listStatsOrders(id, from), listStoreMemberIds(id)]);
+    const [read, memberIds, cardFees, issuedMinor] = await Promise.all([listStatsOrders(id, from), listStoreMemberIds(id), giftCardFeeOrders(id, from), issuedThisMonthMinor(id, now)]);
+    if (issuedMinor > 0) issued.push({ storeId: id, storeName: String(s.storeName ?? ""), minor: issuedMinor });
     if (read.partial) partial = true;
     memberIds.forEach((m) => members.add(m));
     const sum = summaries[id];
@@ -70,7 +73,7 @@ async function build(tz: string, rangeDays: number): Promise<AdminOverviewData> 
       suspended: sum?.suspended === true,
       plan: String(sum?.plan ?? "NONE"),
       subscriptionStatus: sum?.subscription?.status ?? null,
-      orders: read.orders,
+      orders: [...read.orders, ...cardFees],
     };
   });
   const stats = computeAdminOverview(
@@ -84,7 +87,8 @@ async function build(tz: string, rangeDays: number): Promise<AdminOverviewData> 
     tz,
     rangeDays
   );
-  return { stats, allStores };
+  // Stage X: cards stores made by hand this month (no commission on them).
+  return { stats, allStores, giftCardsIssued: issued.sort((a, b) => b.minor - a.minor) };
 }
 
 async function executeRouteCore(req: Request, res: Response): Promise<void> {

@@ -14,6 +14,7 @@ import storeReviewsRouter from "./reviews";
 import storeMessagesRouter from "./messages";
 import registerDomainRoutes from "./domain";
 import registerCurrencyRoutes from "./currencies";
+import registerGiftCardRoutes from "./gift-cards";
 import registerDeliveryRoutes from "./delivery";
 import route_create from './create/index';
 import route_delete from './delete/index';
@@ -53,6 +54,10 @@ storeRouter.use("/messages", storeMessagesRouter); // L.10 messages
 const storeDomainRouter: Router = Router();
 registerDomainRoutes(storeDomainRouter);
 storeRouter.use("/domain", storeDomainRouter); // 9.8 phase 2 custom domains
+
+const storeGiftCardRouter: Router = Router();
+registerGiftCardRoutes(storeGiftCardRouter);
+storeRouter.use("/gift-cards", storeGiftCardRouter); // Stage X
 
 const storeCurrencyRouter: Router = Router();
 registerCurrencyRoutes(storeCurrencyRouter);

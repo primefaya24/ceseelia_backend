@@ -21,6 +21,7 @@ import { appConstants } from "../../../../../constants";
 import { STOCK_UNLIMITED } from "../../../../../constants/input-limits";
 import { DB_TABLE_NAME } from "../../../../../config";
 import { refundSpendInTransaction } from "../rewards";
+import { reopenGiftCard, returnGiftCardItems, storeGiftCardsState } from "../gift-card";
 import { forgetStoreOverview } from "../../../../core/store-stats/overview-cache";
 import {
   StoreItem,
@@ -76,14 +77,17 @@ export function orderTokenMatches(order: StoreOrder, token: string): boolean {
 /* Write a new order, its pointer and its sweeper row (5.7) together. Throws if the order or pointer exists. */
 /** L.7: the rewards balance didn't cover the order's reward when it was saved (nothing was written). */
 export class RewardsBalanceError extends Error {}
+/** Stage X: the gift card no longer had the money (nothing was written). */
+export class GiftCardBalanceError extends Error {}
 
-export async function createOrderRecords(order: StoreOrder, extra: NonNullable<TransactWriteCommandInput["TransactItems"]> = []): Promise<void> {
+export async function createOrderRecords(order: StoreOrder, extra: TxItem[] = [], giftCard: TxItem[] = []): Promise<void> {
   const key = orderKey(order.storeId, order.storeOrderCreatedAt, order.storeOrderId);
   try {
-    await sendCreateOrder(order, key, extra);
+    await sendCreateOrder(order, key, [...extra, ...giftCard]);
   } catch (e) {
     const err = e as { name?: string; CancellationReasons?: Array<{ Code?: string }> };
     const failed = (err.CancellationReasons ?? []).findIndex((r) => r?.Code === "ConditionalCheckFailed");
+    if (err.name === "TransactionCanceledException" && giftCard.length && failed >= 3 + extra.length) throw new GiftCardBalanceError("Gift card balance changed");
     if (err.name === "TransactionCanceledException" && extra.length && failed >= 3) throw new RewardsBalanceError("Not enough points");
     throw e;
   }
@@ -370,24 +374,75 @@ export async function cancelPendingOrder(order: StoreOrder, reason: StoreOrderCa
     ExpressionAttributeValues: { ":cancelled": "CANCELLED", ":pending": "PENDING_PAYMENT", ":why": reason, ":now": now } as Record<string, unknown>,
   };
   const r = order.storeOrderRewards;
+  const gift = order.storeOrderGiftCard;
+  // What the order took goes back in the same step as the cancel (once).
+  const back: TxItem[] = [];
+  if (r && !r.returned) {
+    // L.7: the points.
+    cancel.UpdateExpression += ", #rw.#ret = :true";
+    cancel.ExpressionAttributeNames["#rw"] = "storeOrderRewards";
+    cancel.ExpressionAttributeNames["#ret"] = "returned";
+    cancel.ExpressionAttributeValues[":true"] = true;
+    back.push(refundSpendInTransaction(order.storeId, r.customerId, r.points, now));
+  }
+  if (gift) back.push(...returnGiftCardItems({ storeId: order.storeId, giftCardId: gift.giftCardId }, "RELEASED", gift.amountMinor, orderRef(order), now));
   try {
-    if (r && !r.returned) {
-      // L.7: an order never paid gives its points back, in the same step as the cancel (once).
-      cancel.UpdateExpression += ", #rw.#ret = :true";
-      cancel.ExpressionAttributeNames["#rw"] = "storeOrderRewards";
-      cancel.ExpressionAttributeNames["#ret"] = "returned";
-      cancel.ExpressionAttributeValues[":true"] = true;
-      await dynamoDbDocumentClient.send(
-        new TransactWriteCommand({ TransactItems: [{ Update: cancel }, refundSpendInTransaction(order.storeId, r.customerId, r.points, now)] })
-      );
-    } else {
-      await dynamoDbDocumentClient.send(new UpdateCommand(cancel));
-    }
+    if (back.length) await dynamoDbDocumentClient.send(new TransactWriteCommand({ TransactItems: [{ Update: cancel }, ...back] }));
+    else await dynamoDbDocumentClient.send(new UpdateCommand(cancel));
+    if (gift) await reopenGiftCard(order.storeId, gift.giftCardId, now);
     return true;
   } catch (e) {
     const name = (e as { name?: string })?.name;
+    const codes = ((e as { CancellationReasons?: { Code?: string }[] })?.CancellationReasons ?? []).map((c) => c?.Code);
+    // Refused for another reason than "not pending any more" (two writes at once): the caller tries
+    // again, or what the order took would never go back.
+    if (codes.some((c) => c && c !== "None") && codes[0] !== "ConditionalCheckFailed") throw e;
     if (name === "ConditionalCheckFailedException" || name === "TransactionCanceledException") return false;
     throw e;
+  }
+}
+
+const orderRef = (o: StoreOrder) => ({ orderId: o.storeOrderId, orderCode: o.storeOrderCode });
+
+/**
+ * Stage X: part of a refund goes back onto the gift card, with its entry on the order, once from the
+ * refunded amount the caller saw (false otherwise). `syncOrderRefunds` then updates the order's total.
+ */
+export async function refundToGiftCard(order: StoreOrder, entry: StoreOrderRefund): Promise<boolean> {
+  const gift = order.storeOrderGiftCard;
+  if (!gift || entry.amountMinor <= 0 || gift.refundedMinor + entry.amountMinor > gift.amountMinor) return false;
+  for (let i = 0; ; i++) {
+    try {
+      await dynamoDbDocumentClient.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: TABLE,
+                Key: keyOf(order),
+                UpdateExpression: "SET #g.#back = :to, #r = list_append(if_not_exists(#r, :empty), :entry), #upd = :now",
+                ConditionExpression: "#g.#back = :seen",
+                ExpressionAttributeNames: { "#g": "storeOrderGiftCard", "#back": "refundedMinor", "#r": "storeOrderRefunds", "#upd": "storeOrderUpdatedAt" },
+                ExpressionAttributeValues: {
+                  ":to": gift.refundedMinor + entry.amountMinor,
+                  ":seen": gift.refundedMinor,
+                  ":empty": [],
+                  ":entry": [entry],
+                  ":now": Math.max(entry.at, order.storeOrderUpdatedAt + 2),
+                },
+              },
+            },
+            ...returnGiftCardItems({ storeId: order.storeId, giftCardId: gift.giftCardId }, "ORDER_REFUND", entry.amountMinor, orderRef(order), entry.at),
+          ],
+        })
+      );
+      await reopenGiftCard(order.storeId, gift.giftCardId, entry.at, true);
+      return true;
+    } catch (e) {
+      if (failedIndex(e) >= 0) return false;
+      if ((e as { name?: string })?.name !== "TransactionCanceledException" || i >= 4) throw e;
+      await new Promise((r) => setTimeout(r, 30 * (i + 1)));
+    }
   }
 }
 
@@ -724,6 +779,7 @@ export async function listStatsOrders(
  * W.2: does this store have orders that must be kept? PAID: at least one was paid (refunded ones
  * included). PENDING: none paid, but a shopper may be paying right now. NONE: only never-paid ones.
  */
+// Stage X: gift cards sold or issued count as PAID.
 export type StoreOrdersState = "NONE" | "PENDING" | "PAID";
 export async function storeOrdersState(storeId: string): Promise<StoreOrdersState> {
   let state: StoreOrdersState = "NONE";
@@ -746,5 +802,8 @@ export async function storeOrdersState(storeId: string): Promise<StoreOrdersStat
     }
     start = res.LastEvaluatedKey;
   } while (start);
-  return state;
+  // Stage X: gift cards are records to keep too, and may still have money on them.
+  const cards = await storeGiftCardsState(storeId);
+  if (cards === "KEEP") return "PAID";
+  return cards === "PENDING" ? "PENDING" : state;
 }

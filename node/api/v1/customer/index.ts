@@ -24,6 +24,10 @@ route_messages(customerRouter); // L.10
 
 import route_address from './address/index';
 route_address(customerRouter); // W.4
+import route_gift_cards from './gift-cards/index';
+route_gift_cards(customerRouter); // Stage X
+import route_cancel_order from './cancel-order/index';
+route_cancel_order(customerRouter); // Stage X
 
 // Export Router
 export default customerRouter;

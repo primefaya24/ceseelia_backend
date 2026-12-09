@@ -24,7 +24,11 @@ import {
   toPublicInventory,
 } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { getStoreOverviewRow } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
-import { createOrderRecords, newStatusToken, RewardsBalanceError } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
+import { cancelPendingOrder, createOrderRecords, GiftCardBalanceError, markOrderPaid, newStatusToken, RewardsBalanceError } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
+import { findGiftCardByCode, spendGiftCardItems } from "../../../../layers/aws/dynamodb/dynamo-entities/gift-card";
+import { feeOnCharged, giftCardPays } from "../../../../layers/core/gift-cards";
+import { notifyOrderPaid } from "../../../../layers/notifications/order-emails";
+import { storeUrl } from "../../../../layers/core/store-url";
 import { nextOrderCode } from "../../../../layers/aws/dynamodb/dynamo-entities/order-code";
 import { getRewardsAccount, getSession, normEmail, spendInTransaction } from "../../../../layers/aws/dynamodb/dynamo-entities/rewards";
 import { discountOf, RewardsProgram, rewardsProgram } from "../../../../layers/core/rewards";
@@ -72,6 +76,11 @@ import { log } from "../../../../layers/core/logger";
  *     REWARDS_SIGNED_OUT (no session), 409 REWARDS_EMAIL (checkout email isn't the rewards
  *     email), 409 REWARDS_OFF, 409 REWARDS_BALANCE (not enough points, checked again inside the
  *     order's own transaction so two tabs can't spend the same points).
+ *   - Stage X `giftCardCode` + `expectedGiftCardMinor` (what the shopper was shown it pays): the
+ *     card pays that part, held from its balance in the order's own transaction, and Stripe the
+ *     rest. When it pays everything there's no Stripe step: the order is paid, `paid: true`, and
+ *     `checkoutUrl` is its page. 409 GIFT_CARD_INVALID, GIFT_CARD_CURRENCY, GIFT_CARD_CHANGED
+ *     { balanceMinor }.
  *   - 503 PAYMENTS_NOT_CONFIGURED · 502 STRIPE_ERROR. 10 orders per IP per 10 minutes → 429.
  */
 export const createOrderLimit = createRateLimiter({ windowMs: 10 * 60_000, max: 10 });
@@ -103,6 +112,7 @@ function pureRequestParams(req: Request): boolean {
     isOptString(c.phone) &&
     isOptString(b.note) &&
     (b.redeemRewards === undefined || typeof b.redeemRewards === "boolean") &&
+    (b.giftCardCode === undefined || (isString(b.giftCardCode) && Number.isSafeInteger(b.expectedGiftCardMinor))) &&
     (a === undefined ||
       a === null ||
       (isObj(a) &&
@@ -237,7 +247,25 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       conflict(res, "PRICE_CHANGED", "The total has changed. Please check it before paying.", { quote });
       return;
     }
-    if (quote.totalMinor < MIN_CHARGE_MINOR) {
+    // Stage X: the gift card is a payment, so it comes after the price, tax included.
+    const card = req.body.giftCardCode === undefined ? null : await findGiftCardByCode(storeId, req.body.giftCardCode);
+    if (req.body.giftCardCode !== undefined) {
+      if (!card || card.status !== "ACTIVE") {
+        conflict(res, "GIFT_CARD_INVALID", "This gift card can't be used.");
+        return;
+      }
+      if (card.currency !== quote.currency) {
+        conflict(res, "GIFT_CARD_CURRENCY", `This gift card works when you pay in ${card.currency}.`);
+        return;
+      }
+    }
+    const giftMinor = card ? giftCardPays(quote.totalMinor, card.balanceMinor, MIN_CHARGE_MINOR) : 0;
+    if (card && (giftMinor <= 0 || giftMinor !== req.body.expectedGiftCardMinor)) {
+      conflict(res, "GIFT_CARD_CHANGED", "Your gift card's balance has changed. Please check it before paying.", { balanceMinor: card.balanceMinor });
+      return;
+    }
+    const chargedMinor = quote.totalMinor - giftMinor;
+    if (chargedMinor < MIN_CHARGE_MINOR && !(giftMinor > 0 && chargedMinor === 0)) {
       conflict(res, "BELOW_MINIMUM", "The order total is too small to pay online.");
       return;
     }
@@ -245,7 +273,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     // The commission in effect now is copied onto the order (P.6 / 5.1b).
     const lifecycle = normalizeStoreLifecycle(raw.settings.lifecycle);
     const commission = commissionInEffect(raw.settings.admin, lifecycle.plan);
-    const feeMinor = feeFromCommission(commission, quote);
+    const feeMinor = feeOnCharged(feeFromCommission(commission, quote), quote.totalMinor, chargedMinor);
     const overview = await getStoreOverviewRow(storeId);
     const storeSlug = String(overview?.storeSlug ?? "");
 
@@ -255,11 +283,23 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     const orderId = ULID.ulid();
     const now = Date.now();
     const email = req.body.customer.email.trim();
-    const checkout = await createOrderCheckout(
-      orderSessionParams({ orderId, storeId, storeSlug, quote, feeMinor, customerEmail: email, now }),
-      stripeAccount,
-      orderId
-    );
+    const checkout =
+      chargedMinor === 0
+        ? { sessionId: "", url: storeUrl(storeSlug, `/order/${orderId}?paid=1`) }
+        : await createOrderCheckout(
+            orderSessionParams({
+              orderId,
+              storeId,
+              storeSlug,
+              quote,
+              feeMinor,
+              customerEmail: email,
+              ...(giftMinor > 0 ? { giftCard: { orderCode, amountMinor: giftMinor } } : {}),
+              now,
+            }),
+            stripeAccount,
+            orderId
+          );
     sessionId = checkout.sessionId;
 
     const { token, hash } = newStatusToken();
@@ -312,6 +352,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       storeOrderTaxRegion: quote.taxRegion,
       storeOrderPricesIncludeTax: quote.pricesIncludeTax,
       storeOrderTotalMinor: quote.totalMinor,
+      ...(card ? { storeOrderGiftCard: { giftCardId: card.giftCardId, last4: card.last4 ?? "", amountMinor: giftMinor, refundedMinor: 0 } } : {}),
       ...(quote.fx ? { storeOrderFx: quote.fx } : {}),
       storeOrderCommission: commission,
       storeOrderPlatformFeeMinor: feeMinor,
@@ -320,12 +361,26 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       storeOrderCreatedAt: now,
       storeOrderUpdatedAt: now,
     };
-    await createOrderRecords(order, spend ? [spendInTransaction(storeId, spend.customerId, spend.points, now)] : []);
+    await createOrderRecords(
+      order,
+      spend ? [spendInTransaction(storeId, spend.customerId, spend.points, now)] : [],
+      card ? spendGiftCardItems(card, giftMinor, { orderId, orderCode }, now) : []
+    );
+    if (chargedMinor === 0) {
+      try {
+        await markOrderPaid(order, "");
+      } catch (e) {
+        // Give the money back, unless the order was marked paid after all.
+        if (await cancelPendingOrder(order, "PAYMENT_FAILED")) throw e;
+      }
+      void notifyOrderPaid(orderId);
+    }
 
     res.send({
       orderId,
       orderCode: order.storeOrderCode,
       checkoutUrl: checkout.url,
+      ...(chargedMinor === 0 ? { paid: true } : {}),
       statusToken: token,
       totalMinor: quote.totalMinor,
       currency: quote.currency,
@@ -333,6 +388,10 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
   } catch (e) {
     // A session whose order wasn't saved mustn't be payable.
     if (sessionId) await expireOrderCheckout(sessionId, stripeAccount);
+    if (e instanceof GiftCardBalanceError) {
+      conflict(res, "GIFT_CARD_CHANGED", "Your gift card's balance has changed. Please check it before paying.");
+      return;
+    }
     if (e instanceof RewardsBalanceError) {
       conflict(res, "REWARDS_BALANCE", "You don't have enough points for this reward.");
       return;

@@ -77,7 +77,8 @@ export function commissionRow(store: { storeId: string; storeName: string; plan:
   let n = 0;
   for (const o of orders) {
     if (!paidIn(o, start, end)) continue;
-    n++;
+    // Stage X: a gift card's sale is commission only (total 0); its money counts when it's spent.
+    if (o.storeOrderTotalMinor > 0) n++;
     sales.add(o.storeOrderCurrency, o.storeOrderTotalMinor);
     refunds.add(o.storeOrderCurrency, Math.min(o.storeOrderTotalMinor, o.storeOrderRefundedMinor ?? 0));
     commission.add(o.storeOrderCurrency, Math.max(0, o.storeOrderPlatformFeeMinor ?? 0));

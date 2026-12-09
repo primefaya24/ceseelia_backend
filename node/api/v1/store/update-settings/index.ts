@@ -3,6 +3,7 @@ import { Request, Response, Router } from "express";
 import dotenv from "dotenv";
 import { validateAndExecuteHttpApiRoute, storeMember } from "../../../../layers/core/http";
 import { S3_STORAGE_BUCKET_NAME } from "../../../../config";
+import { CURRENCY_CODES } from "../../../../constants/input-limits";
 import { appConstants } from "../../../../constants";
 import {
   isStoreSettingsPure,
@@ -10,6 +11,7 @@ import {
   StoreSettings,
 } from "../../../../layers/core/interfaces/store";
 import { StoreRecordNotFoundError, updateStoreSettings } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
+import { giftCardCurrenciesInUse } from "../../../../layers/aws/dynamodb/dynamo-entities/gift-card";
 import { deleteS3Keys, listPrefixFiles } from "../../../../layers/aws/s3";
 import {
   cleanUpS3Folder,
@@ -72,6 +74,16 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     // Extract params
     const storeId = req.body.storeId;
     const storeSettings: StoreSettings = req.body.storeSettings;
+
+    // Stage X: a gift card only pays in its own currency, so one with money on it keeps that currency.
+    const offered = storeSettings.currencies.map((c) => c.currencyCode as string);
+    if (offered.length < CURRENCY_CODES.length) {
+      const stuck = (await giftCardCurrenciesInUse(storeId)).filter((c) => !offered.includes(c));
+      if (stuck.length > 0) {
+        res.status(409).send({ code: "GIFT_CARD_CURRENCY", message: `Gift cards in ${stuck.join(" and ")} still have money on them, so keep that currency.`, currencies: stuck });
+        return;
+      }
+    }
 
     // Keep the images these settings use (clear their pending tag, 2.3d) before saving them
     await markImagesKept([

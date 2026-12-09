@@ -123,6 +123,9 @@ export function receiptPdf(o: StoreOrder, store: ReceiptStore): Promise<Buffer> 
       if (t.minor > 0) total(`${pdfText(t.label)} ${t.percent}%${o.storeOrderPricesIncludeTax ? " (included)" : ""}`, money(t.minor, c));
     }
     total("Total paid", money(o.storeOrderTotalMinor, c), true);
+    const gift = o.storeOrderGiftCard; // Stage X
+    if (gift) total(`Gift card ending ${pdfText(gift.last4)}`, money(gift.amountMinor, c));
+    if (gift && o.storeOrderTotalMinor > gift.amountMinor) total("Card", money(o.storeOrderTotalMinor - gift.amountMinor, c));
 
     if (o.storeOrderNote) {
       y += 12;

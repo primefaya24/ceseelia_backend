@@ -34,8 +34,10 @@ export async function syncOrderRefunds(orderId: string): Promise<StoreOrder | nu
   for (let i = 0; i < TRIES; i++) {
     const order = await getOrderById(orderId);
     if (!order) return null;
-    if (!order.storeOrderStripe?.paymentIntentId || !order.storeOrderStripe.accountId) return order;
-    const state = orderRefundState(order, await listPaymentRefunds(order));
+    const charged = !!order.storeOrderStripe?.paymentIntentId && !!order.storeOrderStripe.accountId;
+    // Stage X: an order a gift card paid in full has no Stripe payment, but can be refunded.
+    if (!charged && !order.storeOrderGiftCard) return order;
+    const state = orderRefundState(order, charged ? await listPaymentRefunds(order) : []);
     if (sameRefundState(order, state)) return order;
     const now = Date.now();
     if (await writeOrderRefundState(order, state, now)) {

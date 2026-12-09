@@ -45,10 +45,13 @@ function statusBeforeRefund(order: StoreOrder): StoreOrderStatus {
 
 export function orderRefundState(order: StoreOrder, live: LiveRefund[]): OrderRefundState {
   const counted = live.filter((r) => COUNTS.includes(r.status ?? ""));
-  const refundedMinor = Math.min(
-    order.storeOrderTotalMinor,
-    counted.reduce((n, r) => n + r.amount, 0)
-  );
+  // Stage X: Stripe only knows the part it charged; the rest went back onto the gift card.
+  const gift = order.storeOrderGiftCard;
+  const refundedMinor =
+    Math.min(
+      order.storeOrderTotalMinor - (gift?.amountMinor ?? 0),
+      counted.reduce((n, r) => n + r.amount, 0)
+    ) + (gift?.refundedMinor ?? 0);
   const full = refundedMinor >= order.storeOrderTotalMinor && order.storeOrderTotalMinor > 0;
 
   let status = order.storeOrderStatus;

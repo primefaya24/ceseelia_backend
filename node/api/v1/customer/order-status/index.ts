@@ -64,6 +64,7 @@ export function shopperOrderView(o: StoreOrder, store: { storeName: string; stor
     taxLines: o.storeOrderTaxLines,
     pricesIncludeTax: o.storeOrderPricesIncludeTax,
     totalMinor: o.storeOrderTotalMinor,
+    ...(o.storeOrderGiftCard ? { giftCard: { last4: o.storeOrderGiftCard.last4, amountMinor: o.storeOrderGiftCard.amountMinor } } : {}), // Stage X
     refundedMinor: o.storeOrderRefundedMinor ?? 0,
     createdAt: o.storeOrderCreatedAt,
     paidAt: o.storeOrderPaidAt ?? null,

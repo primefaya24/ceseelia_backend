@@ -2,6 +2,7 @@
  * Merchant Join Requests
  */
 
+import { GiftCardSettings, isGiftCardSettings } from "../../gift-cards";
 import { HomeTaxSettings, isHomeTaxSettings } from "../../tax/home";
 import { areShippingZonesValid, ShippingZone } from "../../shipping-zones";
 import { DeliveryKind, DistanceUnit, isLocalDeliveryValid, isMoneyMap, LocalDelivery } from "../../local-delivery";
@@ -194,6 +195,8 @@ export interface StoreSettings {
      * tax setting). Go Live's FULFILMENT step needs it; missing = not yet.
      */
     taxReviewed?: boolean;
+    /** Stage X. Missing = never set up. Turned off, cards already out there still work. */
+    giftCards?: GiftCardSettings;
   };
 
   // Admin
@@ -699,7 +702,8 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.taxMode !== undefined && typeof g.taxMode !== "string") ||
     (g.canadaTax !== undefined && !isObject(g.canadaTax)) ||
     (g.homeTax !== undefined && !isObject(g.homeTax)) ||
-    (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean")
+    (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean") ||
+    (g.giftCards !== undefined && !isObject(g.giftCards))
   ) return false;
 
   if (s.customize !== undefined && !isObject(s.customize)) return false;
@@ -778,6 +782,7 @@ export function isStoreSettingsValid(storeSettings: StoreSettings, storeId: stri
   if (!isMaxLength(s.general.pickupAddress, MAX_LENGTH.pickupAddress)) return false;
   if (!isInRange(s.general.discountPercent, NUMBER_RANGE.percent)) return false;
   if (!isFulfilmentValid(s)) return false;
+  if (s.general.giftCards !== undefined && !isGiftCardSettings(s.general.giftCards)) return false;
 
   return isStoreCustomizeValid(s, storeId);
 }
@@ -1379,6 +1384,15 @@ export interface StoreOrderRewards {
   returned: boolean;
 }
 
+/** Stage X: what a gift card paid of an order. The rest (`storeOrderTotalMinor` minus this) went through Stripe. */
+export interface StoreOrderGiftCard {
+  giftCardId: string;
+  last4: string;
+  amountMinor: number;
+  /** Given back onto the card by refunds. */
+  refundedMinor: number;
+}
+
 export interface StoreOrder {
   storeOrderId: string;
   storeId: string;
@@ -1426,6 +1440,8 @@ export interface StoreOrder {
    * `returned` once given back because it was never paid or was fully refunded).
    */
   storeOrderRewards?: StoreOrderRewards;
+  /** Stage X: taken from the card when the order was created; given back if it was never paid. */
+  storeOrderGiftCard?: StoreOrderGiftCard;
   /** 5.5d: the latest dispute on the payment, as Stripe reports it. */
   storeOrderDispute?: { status: string; amountMinor: number; updatedAt: number };
   /** 6.3: the merchant's status changes, oldest first (`by`: the member's userId, or "ADMIN"). */

@@ -52,12 +52,18 @@ export function orderSessionParams(input: {
   quote: Quote;
   feeMinor: number;
   customerEmail: string;
+  /** Stage X: what a gift card already paid of the total. */
+  giftCard?: { orderCode: string; amountMinor: number };
   now?: number;
 }): Stripe.Checkout.SessionCreateParams {
   const metadata = { orderId: input.orderId, storeId: input.storeId };
   return {
     mode: "payment",
-    line_items: checkoutLineItems(input.quote),
+    // With a gift card, one line for what's left: Stripe has no negative lines, and spreading the
+    // card over items and tax would show prices and tax that aren't the order's.
+    line_items: input.giftCard
+      ? [line(input.quote.currency, `Order ${input.giftCard.orderCode} (rest after gift card)`, input.quote.totalMinor - input.giftCard.amountMinor)]
+      : checkoutLineItems(input.quote),
     customer_email: input.customerEmail,
     client_reference_id: input.orderId,
     metadata,
