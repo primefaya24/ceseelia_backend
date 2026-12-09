@@ -4,6 +4,7 @@ import { storeMember, validateAndExecuteHttpApiRoute } from "../../../../../laye
 import { CACHE_CONTROL, setCacheControl } from "../../../../../layers/core/http/cache";
 import { isUlid } from "../../../../../layers/core/utils";
 import { getConversation, isMessageCursor, listMessages } from "../../../../../layers/aws/dynamodb/dynamo-entities/conversation";
+import { getStoreMainCurrency } from "../../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { offerViews } from "../../../../../layers/aws/dynamodb/dynamo-entities/offer";
 import { getOrderById } from "../../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { storeConversationView, storeMessageView } from "../../../../../layers/core/messages";
@@ -11,7 +12,7 @@ import { sendServerError } from "../../../admin/route-errors";
 
 /*
  * GET /store/messages/thread/:storeId/:conversationId?before=&after= (store members; L.10)
- *   → { conversation, messages, older, offers? } (`offers`: Stage Y, the prices sent in it, as they are now). Messages newest first, 30 a page; `before` = the
+ *   → { conversation, messages, older, offers? } (`offers`: Stage Y, the prices sent in it, as they are now; an inquiry's first page has `currency`, what a price is sent in). Messages newest first, 30 a page; `before` = the
  *   `older` cursor for the page before; `after` = the newest cursor the chat has (polling: only
  *   what's newer). An order of this store with no conversation yet → { conversation: null,
  *   messages: [], older: null, order: { orderId, orderCode, customerName } } so the merchant can
@@ -60,7 +61,14 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       return;
     }
     const page = await listMessages(storeId, id, { before: req.query.before as string | undefined, after: req.query.after as string | undefined });
-    res.send({ conversation: storeConversationView(c), messages: page.messages.map(storeMessageView), older: page.older, ...(c.hasOffers ? { offers: await offerViews(storeId, id) } : {}) });
+    const opening = c.kind === "INQUIRY" && !req.query.before && !req.query.after;
+    res.send({
+      conversation: storeConversationView(c),
+      messages: page.messages.map(storeMessageView),
+      older: page.older,
+      ...(c.hasOffers ? { offers: await offerViews(storeId, id) } : {}),
+      ...(opening ? { currency: await getStoreMainCurrency(storeId) } : {}),
+    });
   } catch (e) {
     sendServerError(e, res, "In store/messages/thread");
   }

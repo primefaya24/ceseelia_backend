@@ -34,7 +34,7 @@ import { getClientIp, isUlid, resolveCaProvinceFromGeo } from "../../../../layer
  * the quote: line problems are in `lines[i].error`, a currency the store doesn't offer is
  * `error: CURRENCY_NOT_OFFERED`, and `ok` is true only when every line can be bought.
  * `offer` { conversationId, offerId } + X-Conversation-Token (Stage Y): prices that offer instead of
- * `lines`, and adds it to the answer. 404 OFFER_NOT_FOUND, 409 OFFER_CLOSED (expired, withdrawn, paid).
+ * `lines`, and adds it to the answer, with who asked (checkout starts with their name and email). 404 OFFER_NOT_FOUND, 409 OFFER_CLOSED (expired, withdrawn, paid).
  *   - 400 for a malformed body (more than 50 lines, oversized params, wrong types).
  *   - The store's 404s (STORE_NOT_FOUND / STORE_UNAVAILABLE).
  *   - 60 quotes per IP per minute (the cart re-quotes on every change) → 429 RATE_LIMITED.
@@ -51,12 +51,12 @@ export default function registerRoute(router: Router): void {
 export const isOfferRefPure = (o: unknown) => o === undefined || (typeof o === "object" && o !== null && isUlid((o as Record<string, unknown>).conversationId) && isUlid((o as Record<string, unknown>).offerId));
 
 /* The offer the request names, for the shopper whose token opens its conversation. null: answered already. */
-export async function shopperOffer(req: Request, res: Response): Promise<{ offer: Offer; view: ReturnType<typeof offerView> } | null> {
+export async function shopperOffer(req: Request, res: Response): Promise<{ offer: Offer; view: ReturnType<typeof offerView>; customer: { name: string; email: string } } | null> {
   const { conversationId, offerId } = req.body.offer as { conversationId: string; offerId: string };
   const c = await getConversation(req.body.storeId, conversationId);
   const open = c && c.kind === "INQUIRY" && c.status === "OPEN" && (await opensInquiry(c, req.header("x-conversation-token") ?? ""));
   const offer = open ? await getOffer(req.body.storeId, conversationId, offerId) : null;
-  if (!offer) {
+  if (!c || !offer) {
     res.status(404).send({ code: "OFFER_NOT_FOUND", message: "We can't find this price. Open it from the store's email." });
     return null;
   }
@@ -65,7 +65,7 @@ export async function shopperOffer(req: Request, res: Response): Promise<{ offer
     res.status(409).send({ code: "OFFER_CLOSED", message: OFFER_CLOSED_TEXT[view.state], offer: view });
     return null;
   }
-  return { offer, view };
+  return { offer, view, customer: { name: c.customerName, email: c.customerEmail } };
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -200,7 +200,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       rewards: program && req.body.redeemRewards === true ? discountOf(program) : null,
     });
     const quote = custom ? withoutFx(priced) : priced;
-    res.send({ ...quote, ...(custom ? { offer: custom.view } : {}), rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });
+    res.send({ ...quote, ...(custom ? { offer: { ...custom.view, customer: custom.customer } } : {}), rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });
   } catch (e) {
     sendPublicError(res, e);
   }

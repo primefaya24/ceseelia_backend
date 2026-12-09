@@ -135,6 +135,8 @@ describe("sending a price (Stage Y)", () => {
     const p = await priced();
     const t = (await thread(p.conversationId, p.token)).body;
     expect(t.messages).toContainEqual(expect.objectContaining({ from: "STORE", offerId: p.offerId, body: expect.stringContaining("Cake for Mia") }));
+    const mine = await request(app).get(`/api/v1/store/messages/thread/${STORE}/${p.conversationId}`).set("Host", "localhost").set("Authorization", "Bearer t");
+    expect([mine.body.currency, mine.body.offers.length]).toEqual(["USD", 1]);
     expect(t.offers).toEqual([expect.objectContaining({ title: "Cake for Mia", amountMinor: 8000, currency: "USD", state: "OPEN", note: "Non-refundable" })]);
     expect(JSON.stringify(t)).not.toContain("U1");
     await vi.waitFor(() => expect(vi.mocked(sendEmail).mock.calls.some((c) => /sent you a price/.test(JSON.stringify(c)))).toBe(true));
@@ -158,7 +160,7 @@ describe("paying a price (Stage Y)", () => {
   it("is priced like an order: its own price without store discounts, plus tax; sent lines are ignored", async () => {
     const p = await priced();
     const q = await post("/customer/quote", { ...bodyOf(p), lines: [{ itemId: ulid(), quantity: 9 }] }, p.token);
-    expect(q.body).toMatchObject({ ok: true, subtotalMinor: 8000, taxMinor: 800, totalMinor: 8800, offer: { offerId: p.offerId, state: "OPEN" } });
+    expect(q.body).toMatchObject({ ok: true, subtotalMinor: 8000, taxMinor: 800, totalMinor: 8800, offer: { offerId: p.offerId, state: "OPEN", customer: { name: "Ana", email: "ana@example.com" } } });
     expect((await post("/customer/quote", bodyOf(p), "wrong")).status).toBe(404);
     expect((await pay(p, {}, "wrong")).status).toBe(404);
     expect((await pay(p, { expectedTotalMinor: 100 })).body.code).toBe("PRICE_CHANGED");

@@ -41,7 +41,7 @@ import { getStorageImageUrl } from "../../../../core/utils";
 import { itemCheckKey, itemReviewKey } from "../item-review";
 import { DOMAIN_SK, hostKey as domainHostKey, indexKey as domainIndexKey, queueTenantCleanup } from "../domain";
 import { publicVariants, variantsReady } from "../../../../core/variants";
-import { currentFxRates, FxRates } from "../../../../core/fx";
+import { currentFxRates, FxRates, mainCurrency } from "../../../../core/fx";
 import { withEffectiveDeliveryFees, withEffectiveItemPrices } from "../../../../core/fx/inventory";
 import { reserveSlugPut, SlugTakenError, slugKey, transactionFailedAt } from "../slug";
 import { newStoreMembershipItems } from "../membership";
@@ -1408,6 +1408,14 @@ export async function clearStoreStripeAccount(storeId: string, stripeAccountId: 
   } catch (e) {
     if (!isConditionalCheckFailure(e)) throw e;
   }
+}
+
+/* Stage Y: what a price in a conversation is sent in. */
+export async function getStoreMainCurrency(storeId: string): Promise<string> {
+  const res = await dynamoDbDocumentClient.send(
+    new GetCommand({ TableName: DEFAULT_TABLE_NAME, Key: storeKey(storeId, appConstants.DYNAMO_ENTITY_SETTINGS), ProjectionExpression: "currencies" })
+  );
+  return mainCurrency(res.Item?.currencies) ?? "";
 }
 
 /* L.7: just the store's rewards settings (null if the store is gone). */
