@@ -23,6 +23,7 @@ import route_queue_counts from './queue-counts/index';
 import route_get_message_reports from './get-message-reports/index';
 import route_decide_message_report from './decide-message-report/index';
 import route_get_users from './get-users/index';
+import route_reset_sign_up_steps from './reset-sign-up-steps/index';
 dotenv.config();
 
 // User Router
@@ -50,6 +51,7 @@ route_commission_report(adminRouter);
 route_queue_counts(adminRouter);
 route_get_message_reports(adminRouter); // L.10
 route_decide_message_report(adminRouter);
-route_get_users(adminRouter); // W.1
+route_get_users(adminRouter);
+route_reset_sign_up_steps(adminRouter); // W.1
 // Export Router
 export default adminRouter;

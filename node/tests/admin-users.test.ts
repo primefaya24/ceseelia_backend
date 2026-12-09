@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 import { mockClient } from "aws-sdk-client-mock";
 import { CognitoIdentityProviderClient, ListUsersCommand, ListUsersInGroupCommand } from "@aws-sdk/client-cognito-identity-provider";
-import { BatchGetCommand, DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchGetCommand, BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 
 vi.mock("../layers/aws/cognito", async (orig) => ({
   ...(await orig<typeof import("../layers/aws/cognito")>()),
@@ -113,6 +113,7 @@ beforeEach(() => {
   vi.mocked(verifyCognitoAccessToken).mockResolvedValue({ sub: "a", "cognito:groups": ["Admins"] });
   ddb.on(QueryCommand).resolves({ Items: [] });
   ddb.on(BatchGetCommand).resolves({ Responses: {} });
+  ddb.on(GetCommand).resolves({});
   cognito.on(ListUsersCommand).resolves({ Users: [poolUser("one"), poolUser("two", { UserStatus: "UNCONFIRMED" }), poolUser("boss")] });
   cognito.on(ListUsersInGroupCommand).resolves({ Users: [poolUser("boss")] });
 });
@@ -217,5 +218,43 @@ describe("owner records (W.2)", () => {
     rows("MERCHANT", "U2");
     expect(await keepOwnerRecord(STORE, "U1")).toBe(false);
     expect(await keepOwnerRecord(STORE, "U7")).toBe(false);
+  });
+});
+
+describe("POST /admin/sign-up-steps/reset (2026-12-09)", () => {
+  const reset = () => request(app).post("/api/v1/admin/sign-up-steps/reset").set("Host", "localhost").set("Authorization", "Bearer t");
+
+  it("is for platform admins only, and deletes nothing otherwise", async () => {
+    vi.mocked(verifyCognitoAccessToken).mockResolvedValue({ sub: "m", "cognito:groups": [] });
+    expect((await reset()).status).toBe(403);
+    expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
+  });
+
+  it("deletes only the form view and step rows, records when, and Admin › Users shows it at once", async () => {
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ":pk": "APP_SIGN_UP_VIEW" } } as never).resolves({
+      Items: [
+        { pk: "APP_SIGN_UP_VIEW", sk: "VIEW#facebook#page", views: 3 },
+        { pk: "APP_SIGN_UP_VIEW", sk: "VIEW##", views: 3, google: 1 },
+      ],
+    });
+    ddb.on(BatchWriteCommand).resolves({ UnprocessedItems: {} });
+    await get(); // fills the 30 s cache
+    const res = await reset();
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(2);
+    const writes = ddb.commandCalls(BatchWriteCommand).flatMap((c) => Object.values(c.args[0].input.RequestItems ?? {}).flat());
+    expect(writes.map((w) => (w as { DeleteRequest: { Key: { pk: string; sk: string } } }).DeleteRequest.Key)).toEqual([
+      { pk: "APP_SIGN_UP_VIEW", sk: "VIEW#facebook#page" },
+      { pk: "APP_SIGN_UP_VIEW", sk: "VIEW##" },
+    ]);
+    // No other kind of write: accounts, sign-up sources and stores are untouched.
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
+    expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
+    const put = ddb.commandCalls(PutCommand).map((c) => c.args[0].input);
+    expect(put).toEqual([{ TableName: expect.any(String), Item: { pk: "APP_SIGN_UP_VIEW_RESET", sk: "RESET", resetAt: res.body.resetAt } }]);
+    // The cached list was dropped, so the next read rebuilds it with the reset date.
+    ddb.on(GetCommand, { Key: { pk: "APP_SIGN_UP_VIEW_RESET", sk: "RESET" } } as never).resolves({ Item: { resetAt: res.body.resetAt } });
+    expect((await get()).body.countsSince).toBe(res.body.resetAt);
   });
 });

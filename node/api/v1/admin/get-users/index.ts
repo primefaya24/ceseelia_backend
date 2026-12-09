@@ -7,7 +7,7 @@ import { getAllStores } from "../../../../layers/aws/dynamodb/dynamo-entities/ad
 import { getStoreInventoryData } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { getStoreAdminState, getStoreSummaries } from "../../../../layers/aws/dynamodb/dynamo-entities/store-admin";
 import { listStoreMemberRows } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
-import { listSignUpSources, listSignUpViews } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
+import { listSignUpSources, listSignUpViews, signUpViewsResetAt } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
 import { initStoreLifecycle } from "../../../../layers/core/interfaces/store";
 import { goLiveChecklist } from "../../../../layers/core/go-live";
 import { mapLimit } from "../../../../layers/core/admin-stats";
@@ -24,6 +24,7 @@ import { sendServerError } from "../route-errors";
  * no Stripe calls here. `q` matches name, email, store name or link; `counts` = the matches per
  * stage. `sources` (V.1): sign-up form views and sign-ups per ad or link, all time, whatever the search or stage. Needs cognito-idp:ListUsers and ListUsersInGroup (iam/). The whole list is built at most
  * every 30 s (the page polls), and one build serves every request that arrives meanwhile.
+ * `countsSince`: when the form views and steps were last reset (null = never), 2026-12-09.
  */
 export const ADMIN_USERS_CACHE_MS = 30_000;
 export const USERS_PAGE = 50;
@@ -31,13 +32,16 @@ interface UsersList {
   at: number;
   users: AdminUser[];
   sources: SignUpSourceStats[];
+  countsSince: number | null;
 }
 let cached: UsersList | null = null;
 let building: Promise<UsersList> | null = null;
-export const resetAdminUsersCacheForTests = () => {
+/** Drops the cached list, so the next request rebuilds it (after a counts reset, and in tests). */
+export const clearAdminUsersCache = () => {
   cached = null;
   building = null;
 };
+export const resetAdminUsersCacheForTests = clearAdminUsersCache;
 
 export default function registerRoute(router: Router): void {
   router.get("/get-users", (req: Request, res: Response): void => {
@@ -91,12 +95,13 @@ async function readStores(): Promise<AdminUserStoreInput[]> {
 }
 
 async function build(): Promise<UsersList> {
-  const [logins, adminSubs, stores, sources, views] = await Promise.all([
+  const [logins, adminSubs, stores, sources, views, countsSince] = await Promise.all([
     listPoolUsers(),
     listPoolAdminSubs(),
     readStores(),
     listSignUpSources(),
     listSignUpViews(),
+    signUpViewsResetAt(),
   ]);
   const accounts = new Map<string, { userId: string; deactivated: boolean }>();
   await mapLimit(logins, 10, async (l) => {
@@ -111,6 +116,7 @@ async function build(): Promise<UsersList> {
     at: Date.now(),
     users: buildAdminUsers({ logins, accounts, infos, adminSubs: new Set(adminSubs), stores, sources }),
     sources: computeSignUpSources(sources, inStore, paying, views),
+    countsSince,
   };
 }
 
@@ -126,7 +132,7 @@ export async function allUsers(): Promise<UsersList> {
 async function executeRouteCore(req: Request, res: Response): Promise<void> {
   setCacheControl(res, CACHE_CONTROL.none);
   try {
-    const { at, users, sources } = await allUsers();
+    const { at, users, sources, countsSince } = await allUsers();
     const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? USERS_PAGE)));
     const from = Number(req.query.cursor ?? 0);
     const stage = req.query.stage as UserStage | undefined;
@@ -139,6 +145,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       total: found.length,
       counts,
       sources,
+      countsSince,
       generatedAt: at,
     });
   } catch (e) {
