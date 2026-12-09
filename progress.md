@@ -327,7 +327,11 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       bug). "Confirm password" dropped for a show/hide button; the password message stops asking
       for an uppercase letter (the pool doesn't require one). _On dev 2026-12-09 (CloudFormation, Lambda, backend fallback,
       webapp); prod needs the CloudFormation prod stack first, then the webapp._
-- [ ] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** owner: Google Cloud consent screen +
+- [~] Z11. **Sign in with Google (owner, 2026-12-09; Z5 first):** _On dev 2026-12-09: Google provider
+      (one Google client per stage, keys in `ceseelia/<stage>`), code flow only, `/auth/callback`, the button
+      and the in-app browser tip. Cognito refuses `email_verified` as a write attribute, so users can't set
+      it. Still to check on the owner's first Google test: `email_verified` arrives as true, and whether
+      PostConfirmation ran (else the backend fallback made the rows)._ owner: Google Cloud consent screen +
       web OAuth client, secret into Secrets Manager. Claude: Google identity provider (email,
       email_verified, given_name, family_name), callback `https://<app>/auth/callback`, no implicit
       flow, login domain **`auth.ceseelia.com`**; Lambda links only verified emails and never
