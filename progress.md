@@ -303,7 +303,8 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       A ZIP outside the 50 states: "isn't in one of the 50 states". The editor drops removed codes from saved
       zones on the next save. Checkout (WA): one line under Delivery address ("Ships across Canada · 40 US
       states"; names up to 3, "except" up to 3 missing, else a count) and "See where" opens a bottom sheet
-      with the whole list (`ships-to-sheet`). _On dev; waiting for the owner's QA._
+      with the whole list (`ships-to-sheet`). With local delivery on, the line ends "· Local delivery within 25 km"
+      (a Canadian store shipping only to Alaska still tells its neighbours). _In prod 2026-12-09 (owner's QA and OK)._
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2463,6 +2464,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | **Prod release** (owner's QA and OK): W.8 places list (50 states only), checkout's "Ships to" line with the local distance, See where sheet. Webapp first, then backend. |
 | 2026-12-09 | W.8 places list (50 states only) and checkout's "Ships to" line + sheet, on dev for the owner's QA; not in prod yet. |
 | 2026-12-09 | **Prod release** (owner's OK), in order: CloudFormation (Google provider, `auth.ceseelia.com`, names writable, code flow only, CSP, OnUserRegister verified-only + names, Node 22), backend (Z9 form views, Z10 names fallback), webapp (Z9, Z10 form, Z11 Google button + `/auth/callback` + in-app browser tip, auth page scroll fix). Checked: domain ACTIVE, Google redirect with the prod client, API health, new route, live pages. |
 | 2026-12-09 | Z9 sign-up form views on dev; Z10 names at sign-up and Z11 Google sign-in planned with the owner (decisions in §0). |
