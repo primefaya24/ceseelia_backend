@@ -22,6 +22,8 @@ import {
   CaTaxCode,
   chargesAnyCanadaTax,
   provinceFromPostalCode,
+  isLloydminsterSk,
+  postalCodeInText,
 } from "../tax/canada";
 import { findVariant, hasVariants, isVariantParam, variantCombinations, variantKey } from "../variants";
 
@@ -439,7 +441,9 @@ export function priceLines(
     ? 0
     : Math.min(goods, opts.rewards.kind === "MONEY" ? Math.max(0, Math.floor(opts.rewards.minor)) : percentOf(goods, opts.rewards.percent));
   const taxable = goods - rewardsMinor + deliveryMinor;
-  const tax = taxFor(f, chosen?.method ?? null, taxable, opts.postalCode, opts.locationProvince ?? null, opts.shipTo);
+  // W.9: where a pickup is handed over, for Lloydminster's no-PST side.
+  const storePostal = postalCodeInText(store.settings.general?.pickupAddress) ?? postalCodeInText(f.localDelivery?.startAddress);
+  const tax = taxFor(f, chosen?.method ?? null, taxable, opts.postalCode, opts.locationProvince ?? null, opts.shipTo, storePostal);
   // W.7: the postal code must be in the province / state picked.
   const mismatch = delivering && opts.shipTo ? postalMismatch(opts.shipTo) : null;
   const error: Quote["error"] = chosen
@@ -491,7 +495,8 @@ function taxFor(
   taxable: number,
   postalCode: string | undefined,
   locationProvince: CaProvince | null,
-  to: ShipTo | undefined
+  to: ShipTo | undefined,
+  storePostal: string | null = null
 ): {
   lines: TaxLine[];
   minor: number;
@@ -551,7 +556,10 @@ function taxFor(
       estimated = true;
     }
   }
-  const parts = canadaTaxComponents(province, settings);
+  // W.9: Lloydminster's Saskatchewan side pays GST only. Delivery: the shopper's postal code;
+  // pickup: the store's pickup address (else the address local deliveries start from).
+  const where = method === "DELIVERY" ? postalCode : storePostal;
+  const parts = canadaTaxComponents(province, settings, { noProvincial: province === "SK" && isLloydminsterSk(where) });
   const all = parts.reduce((n, c) => n + c.percent, 0);
   const included = f.pricesIncludeTax && all > 0;
   const lines: TaxLine[] = parts.map((c) => ({

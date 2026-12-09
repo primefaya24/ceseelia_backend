@@ -13,6 +13,10 @@
  *   - The taxable amount is the goods after discount plus the delivery fee, for every part.
  *     (Simplification: some provinces treat delivery charges differently.)
  *   - Each part is rounded half up to a cent on its own.
+ *   - Lloydminster (W.9, owner 2026-12-09): the city sits on the Alberta / Saskatchewan border and its
+ *     Saskatchewan side (postal codes S9V) pays GST only, no Saskatchewan PST, like the Alberta side.
+ *     Canada's only such city. Goods delivered to an S9V address, or picked up at an S9V store, get
+ *     no PST even when the store is registered for it.
  *
  * Update CA_TAX_RATES and CA_TAX_RATES_AS_OF together when a rate changes.
  */
@@ -107,15 +111,18 @@ export function isCanadaTaxSettings(v: unknown): v is CanadaTaxSettings {
   );
 }
 
-/** The tax parts charged on goods ending up in `province`, for this store. */
-export function canadaTaxComponents(province: CaProvince, settings: CanadaTaxSettings): CaTaxComponent[] {
+/**
+ * The tax parts charged on goods ending up in `province`, for this store. `noProvincial`: they end
+ * up in Lloydminster's Saskatchewan side (`isLloydminsterSk`), where only GST applies.
+ */
+export function canadaTaxComponents(province: CaProvince, settings: CanadaTaxSettings, opts: { noProvincial?: boolean } = {}): CaTaxComponent[] {
   const rates = CA_TAX_RATES[province];
   const parts: CaTaxComponent[] = [];
   if (settings.gstRegistered) {
     parts.push(rates.hst ? { code: "HST", label: "HST", percent: rates.hst } : { code: "GST", label: "GST", percent: GST_PERCENT });
   }
   const provincial = rates.provincial;
-  if (provincial && (settings.provincialRegistrations as string[]).includes(province)) {
+  if (provincial && !opts.noProvincial && (settings.provincialRegistrations as string[]).includes(province)) {
     parts.push({ code: provincial.code, label: provincial.code, percent: provincial.percent });
   }
   return parts;
@@ -161,4 +168,16 @@ export function normalizePostalCode(raw: unknown): string | null {
 export function provinceFromPostalCode(raw: unknown): CaProvince | null {
   const code = normalizePostalCode(raw);
   return code ? POSTAL_PREFIX[code[0]] ?? null : null;
+}
+
+/** Lloydminster's Saskatchewan side: no Saskatchewan PST there (W.9). S9V is its postal code area. */
+export function isLloydminsterSk(raw: unknown): boolean {
+  return normalizePostalCode(raw)?.startsWith("S9V") ?? false;
+}
+
+/** The first Canadian postal code in a typed address ("…, Lloydminster, SK S9V 0T8, Canada"), or null. */
+export function postalCodeInText(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const found = /\b([A-Z]\d[A-Z])[\s-]?(\d[A-Z]\d)\b/i.exec(text);
+  return found ? normalizePostalCode(found[1] + found[2]) : null;
 }

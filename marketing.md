@@ -16,6 +16,10 @@ work; add a dated line after every change or results check. Site setup and deplo
 - [ ] M5. **Final results (Dec 21),** then decide: Edmonton with the same setup, or a new message.
 - [ ] M6. **Hanadi's store as real proof** on ceseelia.com and in ads, with her OK (≈ Dec 13).
 - [ ] M7. **GA4 (owner):** mark `sign_up_click` as a key event once it's listed.
+- [ ] M7b. **Lloydminster: no paid ad for now (owner, 2026-12-09).** Direct messages and in person
+      instead (`outreach` link). Reconsider at M5 (Dec 21) once Calgary shows whether the sign-up converts.
+      If it runs later: its own `utm_campaign=lloydminster`, and images without "GST 5%" and the
+      "Made in Alberta" badge (half the city is in Saskatchewan).
 - [ ] M8. **Meta advertiser verification (owner):** optional for now; the name and location become
       public in the Ad Library.
 
@@ -111,3 +115,4 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
 - **2026-12-09:** Microsoft Clarity on ceseelia.com (project `zq9y6t94j1`, masking Strict), same consent rules as GA4 and the Pixel; never the app or stores. Order: Privacy Policy in prod → email "A small update to Ceseelia's Privacy Policy" sent by Claude to all 3 prod users (team included; `node/scripts/policy-email/`) → Clarity switched on. Email signature banner: `ceseelia.com/assets/img/email-signature.png` ("Do it your way.").
 - **2026-12-09:** Sign-up steps in prod (Admin › Users › Sign-up steps): form opened, started typing, tapped Sign up, saw an error, code sent, code confirmed, tapped Google, per campaign, once per tab. Steps count from this release; use them in the Dec 10–11 ad check.
 - **2026-12-09:** Admin › Users › Sign-up steps has a **Reset counts** button (clears Form opened and the steps only; sign-ups, stores and paying are real accounts and stay). The tables show "since <last reset>". Reset once before reading the Calgary ad results, after any testing.
+- **2026-12-09:** a C$3/day Lloydminster campaign considered and **held** (owner): Calgary has 9 Meta Leads and no sign-up yet, so the sign-up comes first; the area is small for a paid audience; one city at a time. Lloydminster by direct message (`merchant-dm.txt` in `~/Documents/ceseelia_ads/outreach/`) and in person. Found while checking: Lloydminster's Saskatchewan side (S9V) pays GST only, no PST; the platform's tax is being fixed (W.9 in progress.md).

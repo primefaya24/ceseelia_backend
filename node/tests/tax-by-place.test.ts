@@ -84,3 +84,32 @@ describe("tax by place (W.6)", () => {
     expect([at({ country: "CA", region: "AB" }), at({ country: "CA", region: "NY" }), at({ region: "AB" }), at({ country: "FR" })]).toEqual([true, false, false, false]);
   });
 });
+
+describe("Lloydminster (W.9)", () => {
+  // A Saskatchewan store registered for Saskatchewan PST.
+  const sk = (more: object = {}) => canada({ homeProvince: "SK", provincialRegistrations: ["SK"] }, more);
+  const LLOYD_SK = { country: "CA", postalCode: "S9V 0T8" };
+  const LLOYD_AB = { country: "CA", postalCode: "T9V 1G9" };
+  const REGINA = { country: "CA", postalCode: "S4P 3Y2" };
+  const codes = (q: { taxLines: { code: string; minor: number }[] }) => q.taxLines.map((l) => [l.code, l.minor]);
+
+  it("delivered to its Saskatchewan side: GST only, no PST", () => {
+    expect(codes(price(sk(), LLOYD_SK))).toEqual([["GST", 500]]);
+    expect(price(sk(), LLOYD_SK)).toMatchObject({ taxMinor: 500, totalMinor: 10500, taxRegion: { province: "SK" } });
+    // The rest of Saskatchewan keeps its PST; the Alberta side never had one.
+    expect(codes(price(sk(), REGINA))).toEqual([["GST", 500], ["PST", 600]]);
+    expect(codes(price(sk(), LLOYD_AB))).toEqual([["GST", 500]]);
+  });
+
+  it("picked up at a store on its Saskatchewan side: GST only", () => {
+    expect(codes(price(sk({ pickupAddress: "4910 50 St, Lloydminster, SK S9V 0T8" })))).toEqual([["GST", 500]]);
+    // No pickup address with a postal code: the address local deliveries start from.
+    const local = { localDelivery: { enabled: false, unit: "km", startAddress: "Lloydminster, SK S9V0T8, Canada", bands: [] } };
+    expect(codes(price(sk(local)))).toEqual([["GST", 500]]);
+    expect(codes(price(sk({ pickupAddress: "1 Main St, Regina, SK S4P 3Y2" })))).toEqual([["GST", 500], ["PST", 600]]);
+  });
+
+  it("prices that include tax: only the GST is inside them", () => {
+    expect(price(sk({ pricesIncludeTax: true }), LLOYD_SK)).toMatchObject({ totalMinor: 10000, taxMinor: 476, taxPercent: 5 });
+  });
+});

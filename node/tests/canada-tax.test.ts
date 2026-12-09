@@ -4,7 +4,9 @@ import {
   CA_PROVINCES,
   CA_TAX_RATES,
   canadaTaxComponents,
+  isLloydminsterSk,
   normalizePostalCode,
+  postalCodeInText,
   provinceFromPostalCode,
 } from "../layers/core/tax/canada";
 
@@ -57,4 +59,19 @@ describe("Canadian tax rules (4.4)", () => {
       { code: "RST", label: "RST", percent: 7 },
     ]);
   });
+
+  it("Lloydminster's Saskatchewan side (S9V) charges no PST, even when registered (W.9)", () => {
+    const sk = { ...registered, homeProvince: "SK" as const, provincialRegistrations: ["SK" as const] };
+    expect(canadaTaxComponents("SK", sk, { noProvincial: true })).toEqual([{ code: "GST", label: "GST", percent: 5 }]);
+    expect(canadaTaxComponents("SK", sk)).toHaveLength(2);
+    expect(["S9V 0T8", "s9v0t8", "S9V-1A1"].map(isLloydminsterSk)).toEqual([true, true, true]);
+    expect(["T9V 1G9", "S4P 3Y2", "S9W 1A1", "", undefined].map(isLloydminsterSk)).toEqual([false, false, false, false, false]);
+  });
+
+  it("finds a postal code inside a typed address", () => {
+    expect(postalCodeInText("4910 50 St, Lloydminster, SK S9V 0T8, Canada")).toBe("S9V 0T8");
+    expect(postalCodeInText("Lloydminster SK s9v0t8")).toBe("S9V 0T8");
+    expect([postalCodeInText("123 Main St, Lloydminster"), postalCodeInText(undefined)]).toEqual([null, null]);
+  });
 });
+
