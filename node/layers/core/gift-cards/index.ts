@@ -9,7 +9,7 @@ import { createHash, randomInt } from "crypto";
 export const GIFT_CARD_AMOUNT = { min: 10_00, max: 200_00 };
 export const GIFT_CARD_MAX_AMOUNTS = 6;
 /** Cards a store makes by hand, a month: they carry no commission, so they can't replace selling. */
-export const GIFT_CARD_ISSUE_MONTH_MINOR = 500_00;
+export const GIFT_CARD_ISSUE_MONTH_MINOR = 250_00;
 export const GIFT_CARD_MAX_DAYS_AHEAD = 365;
 
 export interface GiftCardSettings {

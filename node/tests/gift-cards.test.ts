@@ -356,13 +356,13 @@ describe("the store's side", () => {
     const log = await listGiftCardLog(STORE, card.giftCardId);
     expect(log.reduce((n, l) => n + l.amountMinor, 0)).toBe(5000);
   });
-  it("issues up to 500 a month, with no commission, and can take one back", async () => {
-    for (let i = 0; i < 5; i++) expect((await issue()).status).toBe(201);
+  it("issues up to 250 a month, with no commission, and can take one back", async () => {
+    for (let i = 0; i < 5; i++) expect((await issue(5000)).status).toBe(201);
     expect((await issue(1000)).body).toMatchObject({ code: "ISSUE_LIMIT", leftMinor: 0 });
     const { cards, issuedMinor } = (await send("get", `/store/gift-cards/list/${STORE}`)).body;
-    expect(issuedMinor).toBe(50000);
+    expect(issuedMinor).toBe(25000);
     expect(JSON.stringify(cards)).not.toMatch(/codeHash|acct_|cs_/);
-    expect((await store("cancel", { giftCardId: cards[0].giftCardId, balanceMinor: 10000 })).body.card.status).toBe("CANCELLED");
+    expect((await store("cancel", { giftCardId: cards[0].giftCardId, balanceMinor: 5000 })).body.card.status).toBe("CANCELLED");
     expect(stripe.refunds.create).not.toHaveBeenCalled();
     expect(await giftCardFeeOrders(STORE, 0)).toEqual([]);
   });

@@ -1838,7 +1838,7 @@ the owner's QA; not in prod.** Webapp tasks: WA §6f.
 - The store's main currency only, to start.
 
 Settled while building (owner approved the recommendations): $10 to $200, up to six amounts; cards made
-by hand up to $500 a month per store, shown in Admin › Overview; any member uses a card in person, only
+by hand up to $250 a month per store (owner, 2026-12-08; was $500), shown in Admin › Overview; any member uses a card in person, only
 store ADMINs make, send again or cancel; points count on the whole order; a currency can't be removed
 while cards in it have a balance. Claude's choices: codes are stored hashed, so "send again" makes a new
 code; one card per order; refunds go to the bank card first; wrong guesses are limited per IP only (a
