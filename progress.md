@@ -273,29 +273,29 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
 - [x] W.2 **Records kept for tax and KYC (owner, 2026-12-08):** a store with paid orders can't be
       deleted (suspend it); its creator and admins stay on record after they leave or delete their
       account (Admin › Stores › Members › Past owners). Privacy Policy section 6 says so.
-- [~] W.3 **Parcel tracking (owner, 2026-12-08):** "Mark shipped" asks for an optional carrier and
+- [x] W.3 **Parcel tracking (owner, 2026-12-08):** "Mark shipped" asks for an optional carrier and
       tracking number (Canada Post, Purolator, UPS, FedEx, DHL, USPS, Australia Post, or another
       courier by name, no link); in the "on its way" email and on the shopper's order page. Add, fix
       or remove it later from the order (no new email). BE `layers/core/tracking`,
       `PUT /store/orders/update-tracking`. _On dev; waiting for the owner's QA (try each carrier's
       link with a real number) before prod._
-- [~] W.4 **Local delivery by distance (owner, 2026-12-08):** `general.localDelivery` = start address
+- [x] W.4 **Local delivery by distance (owner, 2026-12-08):** `general.localDelivery` = start address
       (private) and 1-10 bands {upTo, fees, freeOver?}; `general.shippingFreeOver`. The old delivery
       settings are now Shipping. Driving distance from Amazon Location (`layers/aws/location`): past the
       last band, or an address it can't place, ships if shipping is on, else the order is refused.
       Orders keep `storeOrderDeliveryKind` and, for LOCAL, the distance.
       **Before the prod push:** apply `iam/ceseelia-server-policy.json` to `CeseeliaServerRole`
       (`AddressLookups` is new). Privacy Policy line approved (2026-12-08).
-- [~] W.5 **Shipping zones (owner, 2026-12-08):** `general.shippingZones` = {country, regions, fees,
+- [x] W.5 **Shipping zones (owner, 2026-12-08):** `general.shippingZones` = {country, regions, fees,
       freeOver?} (`layers/core/shipping-zones`); no regions = the rest of that country; a place in no zone
       isn't shipped to. Stores without zones keep the flat fee everywhere until the merchant edits shipping.
       Canada's province comes from the postal code; the US and Australia use the state picked.
-- [~] W.6 **Tax by place (owner, 2026-12-08):** nothing is charged unless the store says it's registered.
+- [x] W.6 **Tax by place (owner, 2026-12-08):** nothing is charged unless the store says it's registered.
       `taxMode: HOME` + `homeTax` for US (own state's typed rate) and Australian stores (10% GST), in
       `layers/core/tax/home.ts`. Canadian stores: prices may include tax; they ship abroad where they set a
       fee, untaxed. FLAT stays for older stores until they answer the question. `localDelivery` also keeps
       the store's country and province / state. **Before the prod push:** an accountant should check the rules.
-- [~] W.7 **Postal code must match the province / state (owner, 2026-12-08):** `priceLines` refuses a
+- [x] W.7 **Postal code must match the province / state (owner, 2026-12-08):** `priceLines` refuses a
       delivery whose postal code isn't in the province / state picked (`shipping-zones/postal.ts`), so a
       cheaper place can't be picked for the fee or tax. The table was checked against GeoNames' lists.
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
@@ -1890,22 +1890,22 @@ cards working.
 
 - [x] X.6a Terms: the store owes the balance, not Ceseelia; what happens if a store closes.
 - [x] X.6b Accountant: no tax on selling a card, and how unspent balances are recorded. OK (owner, 2026-12-08).
-- [ ] X.6c Check cash-out rules for small balances (Quebec, some US states) and required wording.
+- [x] X.6c Cash-out rules: on request, Quebec $5 or less, California under $15 (since 2026-04-01), a few other states
+      have their own. The Terms allow for it; the merchant pays and takes it off with "Use in person".
 
 ### X.7 Tests and release
 
 - [x] X.7a Tests: two people spending one card at once, repeated webhooks, expired checkouts, part
       payments, refunds, disputes, guessing limits, another store's code.
 - [x] X.7b End-to-end in Stripe test mode on dev, then the owner's QA. Done (2026-12-08).
-- [ ] X.7c Release (**ask the owner before prod**).
+- [x] X.7c Release: in prod 2026-12-08 (owner's OK).
 
 ---
 
 ## 6g. Stage Y — Custom orders (owner, 2026-12-08)
 
 A shopper asks for something that isn't in the store; the request is a chat, the store answers with a
-price, and the shopper pays it at the normal checkout. **Built 2026-12-08, on dev for the owner's QA.
-Not in prod: released after the owner confirms, separate from W.3–W.7 and gift cards.**
+price, and the shopper pays it at the normal checkout. **In prod since 2026-12-08.**
 
 ### Y.0 Decisions (owner, 2026-12-08)
 
@@ -1927,7 +1927,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
       Paid once: an unfinished try is closed at Stripe first, and the order's transaction claims the offer.
 - [x] Y.1e Orders with `storeOrderOffer`: no stock change, not in best sellers, reviews say "Custom
       order" (the title can be personal). The order's token opens the conversation.
-- [ ] Y.2 Owner's QA on dev, then prod on the owner's confirmation.
+- [x] Y.2 Owner's QA done; in prod 2026-12-08 (owner's OK).
 
 ---
 
@@ -2430,6 +2430,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | **Prod release** (owner's OK): W.3–W.7, gift cards (X), custom orders (Y). `AddressLookups` added to `CeseeliaServerRole`. No accountant's OK on the W.6 tax rules on record yet. |
 | 2026-12-08 | Stage Y custom orders (§6g) built and tested, on dev for the owner's QA; not in prod yet. Gift cards: owner's QA done, accountant OK. |
 | 2026-12-08 | Stage X gift cards built and tested, on dev for the owner's QA; not in prod yet (accountant's OK first). |
 | 2026-12-08 | Stage X gift cards planned (§6f), decisions settled with the owner; not started. |
