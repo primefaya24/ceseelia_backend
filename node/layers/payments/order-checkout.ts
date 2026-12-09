@@ -3,6 +3,7 @@ import { storeUrl } from "../core/store-url";
 import { Quote } from "../core/pricing";
 import { getStripe } from "./stripe";
 import { allocate } from "../core/rewards";
+import { pickText } from "../core/made-to-order";
 
 /*
  * The shopper's Checkout Session for an order (5.4c): a **direct charge on the store's connected
@@ -26,7 +27,7 @@ export function checkoutLineItems(quote: Quote): LineItem[] {
   // L.7: Stripe has no negative lines, so a rewards discount is spread over the items to the cent.
   const off = allocate(quote.rewardsMinor ?? 0, quote.lines.map((l) => l.totalMinor));
   const items: LineItem[] = quote.lines.map((l, i) => {
-    const picks = l.params.map((p) => p.values.join(", ")).filter(Boolean).join(" · ");
+    const picks = l.params.map(pickText).filter(Boolean).join(" · ");
     const name = `${l.itemName}${picks ? ` (${picks})` : ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}${off[i] ? " (rewards applied)" : ""}`;
     return line(quote.currency, name, l.totalMinor - off[i]);
   });

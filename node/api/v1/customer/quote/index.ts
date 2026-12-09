@@ -8,6 +8,7 @@ import { sendPublicError } from "../../../../layers/core/http/public-storefront"
 import { createRateLimiter } from "../../../../layers/core/http/rate-limit";
 import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cache";
 import { Fulfilment, priceLines, QuoteLineInput } from "../../../../layers/core/pricing";
+import { quoteShipEstimate } from "../../../../layers/core/made-to-order";
 import { distanceForAddress } from "../../../../layers/core/local-delivery/for-address";
 import { discountOf, pointsFor, rewardsProgram } from "../../../../layers/core/rewards";
 import { OFFER_CLOSED_TEXT, Offer, offerLines, offerStore, offerView, withoutFx } from "../../../../layers/core/offers";
@@ -153,7 +154,7 @@ export function cartLinesWithinLimits(lines: QuoteLineInput[]): boolean {
           (p) =>
             p.label.length <= MAX_LENGTH.paramLabel &&
             p.values.length <= MAX_COUNT.paramOptions &&
-            p.values.every((v) => v.length <= MAX_LENGTH.paramOption)
+            p.values.every((v) => v.length <= MAX_LENGTH.paramValue)
         )
     )
   );
@@ -200,7 +201,9 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       rewards: program && req.body.redeemRewards === true ? discountOf(program) : null,
     });
     const quote = custom ? withoutFx(priced) : priced;
-    res.send({ ...quote, ...(custom ? { offer: { ...custom.view, customer: custom.customer } } : {}), rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });
+    // Stage AA: when it should ship (not for a custom order: its price came with its own timing).
+    const shipBy = custom ? null : quoteShipEstimate(store, quote.lines, Date.now());
+    res.send({ ...quote, ...(shipBy ? { shipEstimate: shipBy } : {}), ...(custom ? { offer: { ...custom.view, customer: custom.customer } } : {}), rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });
   } catch (e) {
     sendPublicError(res, e);
   }

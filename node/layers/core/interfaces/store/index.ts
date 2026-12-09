@@ -3,6 +3,7 @@
  */
 
 import { CustomOrderSettings, isCustomOrderSettings } from "../../offers";
+import { isMadeToOrderSettings, isMakingTime, MadeToOrderSettings, MakingTime } from "../../made-to-order";
 import { GiftCardSettings, isGiftCardSettings } from "../../gift-cards";
 import { HomeTaxSettings, isHomeTaxSettings } from "../../tax/home";
 import { areShippingZonesValid, ShippingZone } from "../../shipping-zones";
@@ -200,6 +201,8 @@ export interface StoreSettings {
     giftCards?: GiftCardSettings;
     /** Stage Y. Missing = off. */
     customOrders?: CustomOrderSettings;
+    /** Stage AA: personalisation fields, option prices, making time. Missing = all off. */
+    madeToOrder?: MadeToOrderSettings;
   };
 
   // Admin
@@ -707,7 +710,8 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.homeTax !== undefined && !isObject(g.homeTax)) ||
     (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean") ||
     (g.giftCards !== undefined && !isObject(g.giftCards)) ||
-    (g.customOrders !== undefined && !isObject(g.customOrders))
+    (g.customOrders !== undefined && !isObject(g.customOrders)) ||
+    (g.madeToOrder !== undefined && !isObject(g.madeToOrder))
   ) return false;
 
   if (s.customize !== undefined && !isObject(s.customize)) return false;
@@ -788,6 +792,7 @@ export function isStoreSettingsValid(storeSettings: StoreSettings, storeId: stri
   if (!isFulfilmentValid(s)) return false;
   if (s.general.giftCards !== undefined && !isGiftCardSettings(s.general.giftCards)) return false;
   if (s.general.customOrders !== undefined && !isCustomOrderSettings(s.general.customOrders)) return false;
+  if (s.general.madeToOrder !== undefined && !isMadeToOrderSettings(s.general.madeToOrder)) return false;
 
   return isStoreCustomizeValid(s, storeId);
 }
@@ -1069,6 +1074,8 @@ export interface StoreItem {
    * `storeItemPrices` are worked out from them on save (sum / lowest price).
    */
   storeItemVariants?: StoreItemVariant[];
+  /* Stage AA: READY (ships now) or CUSTOM business days; missing = the store's default making time. */
+  storeItemMakingTime?: MakingTime;
   /*
    * L.2: the AI store check's verdict on this item once its store is live. Written only by the
    * server (the background item check and the admin decision), never by create-item. FLAGGED or
@@ -1126,7 +1133,8 @@ export function isStoreItemPure(storeItem: StoreItem): boolean {
     Array.isArray(i.storeItemCustomParams) &&
     i.storeItemCustomParams.every((p) => isObject(p) && isStoreParameterPure(p)) &&
     (i.storeItemVariants === undefined ||
-      (Array.isArray(i.storeItemVariants) && i.storeItemVariants.every(isStoreItemVariantPure)))
+      (Array.isArray(i.storeItemVariants) && i.storeItemVariants.every(isStoreItemVariantPure))) &&
+    (i.storeItemMakingTime === undefined || isObject(i.storeItemMakingTime))
   );
 }
 
@@ -1160,6 +1168,7 @@ export function isStoreItemValid(
     i.storeItemHashtagIds.every((id) => id.length > 0 && isMaxLength(id, MAX_LENGTH.hashtagId)) &&
     i.storeItemCustomParams.length <= MAX_COUNT.itemParams &&
     i.storeItemCustomParams.every(isStoreParameterValid) &&
+    (i.storeItemMakingTime === undefined || isMakingTime(i.storeItemMakingTime)) &&
     areVariantsValid(i, isStoreItemPricesValid)
   );
 }
@@ -1210,6 +1219,69 @@ export interface StoreParameter {
    * Missing = true, the behaviour before Stage R. Multiple choice never has variants.
    */
   storeParamHasVariants?: boolean;
+  /**
+   * Stage AA: an extra price per option, in option order ({} = free). Multiple choice, and single
+   * choice without variants. Shoppers see it only with option prices on (`applyMadeToOrder`).
+   */
+  storeParamOptionPrices?: StoreItemPrices[];
+  /** Stage AA, TEXT only: the most characters (1–100; missing = 20). */
+  storeParamMaxLength?: number;
+  /** Stage AA, TEXT only: example text in the empty field ("e.g. Amelia"). */
+  storeParamPlaceholder?: string;
+  /** Stage AA, TEXT only: the flat extra price when something is typed; missing or {} = free. */
+  storeParamPrice?: StoreItemPrices;
+}
+
+/** Stage AA: type checks for the extra fields (shared by item copies and store parameters). */
+function areParamExtrasPure(p: {
+  storeParamOptionPrices?: unknown;
+  storeParamMaxLength?: unknown;
+  storeParamPlaceholder?: unknown;
+  storeParamPrice?: unknown;
+}): boolean {
+  const priceMap = (m: unknown) => isObject(m) && Object.values(m).every((v) => typeof v === "number");
+  return (
+    (p.storeParamOptionPrices === undefined ||
+      (Array.isArray(p.storeParamOptionPrices) && p.storeParamOptionPrices.every(priceMap))) &&
+    (p.storeParamMaxLength === undefined || typeof p.storeParamMaxLength === "number") &&
+    (p.storeParamPlaceholder === undefined || typeof p.storeParamPlaceholder === "string") &&
+    (p.storeParamPrice === undefined || priceMap(p.storeParamPrice))
+  );
+}
+
+/** An extra price map: {} (free), or valid prices like an item's. */
+const isExtraPriceValid = (m: StoreItemPrices): boolean => Object.keys(m).length === 0 || isStoreItemPricesValid(m);
+
+/**
+ * Stage AA: value checks for the extra fields. TEXT: no options, no variants, a max length in
+ * range, a short placeholder, an optional price, no option prices. Others: no TEXT fields;
+ * option prices only where allowed, one per option.
+ */
+function areParamExtrasValid(p: {
+  storeParamType: STORE_PARAM_TYPE;
+  storeParamOptions: string[];
+  storeParamHasVariants?: boolean;
+  storeParamOptionPrices?: StoreItemPrices[];
+  storeParamMaxLength?: number;
+  storeParamPlaceholder?: string;
+  storeParamPrice?: StoreItemPrices;
+}): boolean {
+  if (p.storeParamType === "TEXT") {
+    return (
+      p.storeParamOptions.length === 0 &&
+      p.storeParamHasVariants !== true &&
+      p.storeParamOptionPrices === undefined &&
+      (p.storeParamMaxLength === undefined ||
+        (Number.isInteger(p.storeParamMaxLength) && isInRange(p.storeParamMaxLength, NUMBER_RANGE.paramTextLength))) &&
+      (p.storeParamPlaceholder === undefined || isMaxLength(p.storeParamPlaceholder, MAX_LENGTH.paramPlaceholder)) &&
+      (p.storeParamPrice === undefined || isExtraPriceValid(p.storeParamPrice))
+    );
+  }
+  if (p.storeParamMaxLength !== undefined || p.storeParamPlaceholder !== undefined || p.storeParamPrice !== undefined) return false;
+  const prices = p.storeParamOptionPrices;
+  if (prices === undefined) return true;
+  const allowed = p.storeParamType === "MULTI_SELECT" || p.storeParamHasVariants === false;
+  return allowed && prices.length === p.storeParamOptions.length && prices.every(isExtraPriceValid);
 }
 
 export function isStoreParameterPure(storeParameter: StoreParameter): boolean {
@@ -1220,7 +1292,8 @@ export function isStoreParameterPure(storeParameter: StoreParameter): boolean {
     Array.isArray(storeParameter.storeParamOptions) &&
     storeParameter.storeParamOptions.every((o) => typeof o === "string") &&
     (storeParameter.storeParamId === undefined || typeof storeParameter.storeParamId === "string") &&
-    (storeParameter.storeParamHasVariants === undefined || typeof storeParameter.storeParamHasVariants === "boolean")
+    (storeParameter.storeParamHasVariants === undefined || typeof storeParameter.storeParamHasVariants === "boolean") &&
+    areParamExtrasPure(storeParameter)
   );
 }
 
@@ -1238,14 +1311,15 @@ export function isStoreParameterValid(storeParameter: StoreParameter): boolean {
   }
   if (
     storeParameter.storeParamType !== "SINGLE_SELECT" &&
-    storeParameter.storeParamType !== "MULTI_SELECT"
+    storeParameter.storeParamType !== "MULTI_SELECT" &&
+    storeParameter.storeParamType !== "TEXT"
   ) {
     return false;
   }
   if (storeParameter.storeParamId !== undefined && !isUlid(storeParameter.storeParamId)) {
     return false;
   }
-  return true;
+  return areParamExtrasValid(storeParameter);
 }
 
 /*
@@ -1264,6 +1338,11 @@ export interface StoreParamDef {
   /** R.0b: single choice only; always false for multiple choice. */
   storeParamHasVariants: boolean;
   storeParamUpdatedAt?: number;
+  /** Stage AA (see `StoreParameter`): option prices; TEXT max length, placeholder and price. */
+  storeParamOptionPrices?: StoreItemPrices[];
+  storeParamMaxLength?: number;
+  storeParamPlaceholder?: string;
+  storeParamPrice?: StoreItemPrices;
 }
 
 export function isStoreParamDefPure(d: unknown): boolean {
@@ -1277,7 +1356,8 @@ export function isStoreParamDefPure(d: unknown): boolean {
     typeof p.storeParamIsMandatory === "boolean" &&
     Array.isArray(p.storeParamOptions) &&
     p.storeParamOptions.every((o) => typeof o === "string") &&
-    typeof p.storeParamHasVariants === "boolean"
+    typeof p.storeParamHasVariants === "boolean" &&
+    areParamExtrasPure(p)
   );
 }
 
@@ -1291,13 +1371,15 @@ export function isStoreParamDefValid(p: StoreParamDef): boolean {
   const tag = p.storeParamTag;
   if (name.length === 0 || !isMaxLength(name, MAX_LENGTH.paramLabel) || name.includes("#")) return false;
   if (!isMaxLength(tag, MAX_LENGTH.paramTag) || tag.includes("#")) return false;
-  if (p.storeParamType !== "SINGLE_SELECT" && p.storeParamType !== "MULTI_SELECT") return false;
-  if (p.storeParamType === "MULTI_SELECT" && p.storeParamHasVariants) return false;
+  if (p.storeParamType !== "SINGLE_SELECT" && p.storeParamType !== "MULTI_SELECT" && p.storeParamType !== "TEXT") return false;
+  if (p.storeParamType !== "SINGLE_SELECT" && p.storeParamHasVariants) return false;
+  // Stage AA: a text field has no options.
+  if (p.storeParamType === "TEXT") return areParamExtrasValid(p);
   const options = p.storeParamOptions;
   if (options.length === 0 || options.length > MAX_COUNT.paramOptions) return false;
   if (!options.every((o) => o.length > 0 && isMaxLength(o, MAX_LENGTH.paramOption))) return false;
   if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return false;
-  return true;
+  return areParamExtrasValid(p);
 }
 
 export interface StoreInventoryData {
@@ -1371,8 +1453,12 @@ export interface StoreOrderLine {
   itemId: string;
   itemName: string;
   quantity: number;
-  params: { label: string; values: string[] }[];
+  /** Stage AA: `text` marks a typed value; `extraMinor` what the pick adds to each unit. */
+  params: { label: string; values: string[]; text?: boolean; extraMinor?: number }[];
+  /** The item's own price per unit (before discount, without extras). */
   unitPriceMinor: number;
+  /** Stage AA: extras per unit (never discounted); missing = 0. `subtotalMinor` includes them. */
+  extrasMinor?: number;
   discountPercent: number;
   subtotalMinor: number;
   discountMinor: number;
@@ -1449,6 +1535,8 @@ export interface StoreOrder {
   storeOrderGiftCard?: StoreOrderGiftCard;
   /** Stage Y: a custom order, paid from a price the store sent in this conversation. Its one line is the offer. */
   storeOrderOffer?: { offerId: string; conversationId: string; note: string };
+  /** Stage AA: when the order should ship (YYYY-MM-DD, store's time zone); only with made-to-order items. */
+  storeOrderShipBy?: { from: string; to: string };
   /** 5.5d: the latest dispute on the payment, as Stripe reports it. */
   storeOrderDispute?: { status: string; amountMinor: number; updatedAt: number };
   /** 6.3: the merchant's status changes, oldest first (`by`: the member's userId, or "ADMIN"). */
@@ -1539,6 +1627,8 @@ export interface MerchantOrderSummary {
   updatedAt: number;
   stockShortfall: boolean;
   disputeStatus: string | null;
+  /** Stage AA: the latest day it should ship (YYYY-MM-DD); only on made-to-order orders. */
+  shipBy?: string;
 }
 
 export function merchantOrderView(o: StoreOrder): MerchantOrderView {
@@ -1565,6 +1655,7 @@ export function merchantOrderSummary(o: StoreOrder): MerchantOrderSummary {
     updatedAt: o.storeOrderUpdatedAt,
     stockShortfall: o.storeOrderStockShortfall === true,
     disputeStatus: o.storeOrderDispute?.status ?? null,
+    ...(o.storeOrderShipBy ? { shipBy: o.storeOrderShipBy.to } : {}),
   };
 }
 

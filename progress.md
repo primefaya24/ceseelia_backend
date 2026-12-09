@@ -1971,6 +1971,52 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 ---
 
+## 6h. Stage AA — Made to order (owner, 2026-12-09)
+
+For handmade and personalised goods (first user: an embroidery shop). Three switches in a new
+Settings card "Made to order", **all off by default**: while a switch is off nothing of it shows
+anywhere (editor, storefront, cart, checkout, emails), so other shops see no change.
+
+### AA.0 Decisions (owner, 2026-12-09: all settled)
+
+- **Personalisation fields:** a third parameter type, TEXT ("Name to embroider"): example text,
+  max characters (1–100, default 20), required or optional, one flat extra price (blank = free).
+  Shared like any parameter. Emoji are refused (machines can't stitch them).
+- **Option prices:** a flat extra price per option on multiple choice and on single choice
+  without variants (variants already price each row). Blank = free.
+- **Extras are never discounted:** item / category / store discounts apply to the item only.
+- **Making time:** a store default (business days, min–max); per item: store default, ready to
+  ship, or its own min–max. Product page "Made to order · ships in 5–7 business days"; checkout
+  and emails show one estimate for the whole order (the latest); the merchant sees "Ship by".
+- Every plan. Deposits on custom orders: not needed (Stage Y's offers cover it).
+- Turning a switch off keeps what was saved (fields, prices, times); shoppers stop seeing it.
+
+### AA.1 Backend
+
+- [ ] AA.1a `general.madeToOrder` {personalisation, optionPrices, makingTime, makingDaysMin, makingDaysMax}; validation.
+- [ ] AA.1b Param type TEXT (`storeParamMaxLength`, `storeParamPlaceholder`, `storeParamPrice`) and
+      `storeParamOptionPrices` (one price map per option) on store parameters and item copies.
+- [ ] AA.1c Item `storeItemMakingTime` {mode: READY | CUSTOM, minDays, maxDays}; missing = store default.
+- [ ] AA.1d Public data (`toPublicInventory`) applies the switches and fills extras' prices in every
+      currency (T.4 rules), so quote and create-order follow them too.
+- [ ] AA.1e `priceLines`: text checks (length, no emoji), extras per unit (`extraMinor` per pick,
+      `extrasMinor` per line), discount on the item only; `shipEstimate` on the quote.
+- [ ] AA.1f Orders keep the extras and `storeOrderShipBy`; Stripe line names, emails and the receipt
+      PDF show text picks as `Name: "Amelia"` and the estimate.
+- [ ] AA.1g Tests.
+
+### AA.2 Webapp (WA §6h)
+
+- [ ] AA.2a Settings card "Made to order" (three switches, default making time).
+- [ ] AA.2b Parameter editor: Text type; extra price per option.
+- [ ] AA.2c Item editor: making time.
+- [ ] AA.2d Product page: text field with counter, extras on chips, price on the button, making time.
+- [ ] AA.2e Cart, checkout, order page: picks with extras; estimated ship date.
+- [ ] AA.2f Merchant order: personalisation box (monospace, Copy), "Ship by" in the drawer and list.
+- [ ] AA.3 Dev deploy; owner QA; prod only with the owner's OK.
+
+---
+
 ## 7. Stage 5 — Checkout, orders & payments
 
 - [x] 5.1 Decision (2026-11-11): **Stripe Connect, Standard accounts**, direct charges. Recorded

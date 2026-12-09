@@ -36,7 +36,7 @@ export const paramOptionList = (p: StoreParameter): string[] =>
  * `storeParamHasVariants: false`; missing = on, the rule before Stage R).
  */
 export const isVariantParam = (p: StoreParameter): boolean =>
-  p.storeParamType !== "MULTI_SELECT" && p.storeParamHasVariants !== false && paramOptionList(p).length > 0;
+  p.storeParamType === "SINGLE_SELECT" && p.storeParamHasVariants !== false && paramOptionList(p).length > 0;
 
 /** The params that make variants. In the item's param order. */
 export function variantParams(params: StoreParameter[] | undefined): StoreParameter[] {

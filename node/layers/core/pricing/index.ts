@@ -26,6 +26,7 @@ import {
   postalCodeInText,
 } from "../tax/canada";
 import { findVariant, hasVariants, isVariantParam, variantCombinations, variantKey } from "../variants";
+import { cleanText, isTextParam, pickExtraMinor, textProblem } from "../made-to-order";
 
 /*
  * The one pricing function (progress.md 4.1). `POST /customer/quote` (4.3) and order creation
@@ -70,6 +71,14 @@ export interface QuoteLineInput {
   params: { label: string; values: string[] }[];
 }
 
+/** A checked pick (Stage AA: `text` for a typed value, `extraMinor` what it adds per unit). */
+export interface PricedPick {
+  label: string;
+  values: string[];
+  text?: true;
+  extraMinor?: number;
+}
+
 export type LineErrorCode =
   | "ITEM_NOT_FOUND"
   | "NOT_SOLD_IN_CURRENCY"
@@ -97,8 +106,11 @@ export interface PricedLine {
   itemName: string;
   quantity: number;
   /** The picks, in the item's param and option order. */
-  params: { label: string; values: string[] }[];
+  params: PricedPick[];
+  /** The item's own price per unit (the variant's, if any), without extras. */
   unitPriceMinor: number;
+  /** Stage AA: the picks' extra prices per unit. Never discounted. */
+  extrasMinor: number;
   discountPercent: number;
   discountSource: DiscountSource | null;
   subtotalMinor: number;
@@ -239,10 +251,11 @@ function variantsBuyable(item: StoreItem): boolean {
 export function checkParams(
   itemParams: StoreParameter[],
   picks: QuoteLineInput["params"]
-): { params: QuoteLineInput["params"] } | { error: LineError } {
+): { params: PricedPick[] } | { error: LineError } {
+  const textLabels = new Set(itemParams.filter(isTextParam).map((p) => p.storeParamLabel));
   const byLabel = new Map<string, string[]>();
   for (const pick of picks) {
-    const values = pick.values.map((v) => v.trim()).filter((v) => v.length > 0);
+    const values = pick.values.map((v) => (textLabels.has(pick.label) ? cleanText(v) : v.trim())).filter((v) => v.length > 0);
     if (values.length === 0) continue;
     if (byLabel.has(pick.label)) {
       return { error: { code: "INVALID_PARAM", message: `"${pick.label}" was given twice.`, param: pick.label } };
@@ -255,10 +268,26 @@ export function checkParams(
       return { error: { code: "INVALID_PARAM", message: `This item has no "${label}" option.`, param: label } };
     }
   }
-  const params: QuoteLineInput["params"] = [];
+  const params: PricedPick[] = [];
   for (const p of itemParams) {
     const options = paramOptions(p);
     const picked = byLabel.get(p.storeParamLabel) ?? [];
+    // Stage AA: a typed value (one), checked for length and characters.
+    if (isTextParam(p)) {
+      if (picked.length === 0) {
+        if (p.storeParamIsMandatory) {
+          return { error: { code: "MISSING_PARAM", message: `Enter ${p.storeParamLabel}.`, param: p.storeParamLabel } };
+        }
+        continue;
+      }
+      if (picked.length > 1) {
+        return { error: { code: "INVALID_PARAM", message: `Enter one ${p.storeParamLabel}.`, param: p.storeParamLabel } };
+      }
+      const problem = textProblem(p, picked[0]);
+      if (problem) return { error: { code: "INVALID_PARAM", message: problem, param: p.storeParamLabel } };
+      params.push({ label: p.storeParamLabel, values: picked, text: true });
+      continue;
+    }
     if (picked.length === 0) {
       if (p.storeParamIsMandatory && options.length > 0) {
         return { error: { code: "MISSING_PARAM", message: `Choose ${p.storeParamLabel}.`, param: p.storeParamLabel } };
@@ -336,6 +365,7 @@ export function priceLines(
       quantity: line.quantity,
       params: [],
       unitPriceMinor: 0,
+      extrasMinor: 0,
       discountPercent: 0,
       discountSource: null,
       subtotalMinor: 0,
@@ -400,13 +430,28 @@ export function priceLines(
       stockLeft.set(stockKey, left - line.quantity);
     }
 
+    // Stage AA: extras per unit (public data only carries the ones the store has turned on).
+    const byLabel = new Map(itemParams.map((p) => [p.storeParamLabel, p]));
+    let extrasMinor = 0;
+    const picks: PricedPick[] = [];
+    for (const pick of checked.params) {
+      const extra = pickExtraMinor(byLabel.get(pick.label)!, pick.values, currency);
+      if (extra === null) {
+        return fail({ code: "NOT_SOLD_IN_CURRENCY", message: `${pick.label} isn't sold in ${currency}.`, param: pick.label });
+      }
+      extrasMinor += extra;
+      picks.push(extra > 0 ? { ...pick, extraMinor: extra } : pick);
+    }
+
     const { percent, source } = bestDiscount(item, category, store.settings.general?.discountPercent);
-    const subtotalMinor = unitMinor * line.quantity;
-    const discountMinor = percentOf(subtotalMinor, percent);
+    // AA.0: the discount is on the item only; extras are full price.
+    const subtotalMinor = (unitMinor + extrasMinor) * line.quantity;
+    const discountMinor = percentOf(unitMinor * line.quantity, percent);
     return {
       ...base,
-      params: checked.params,
+      params: picks,
       unitPriceMinor: unitMinor,
+      extrasMinor,
       discountPercent: percent,
       discountSource: source,
       subtotalMinor,

@@ -41,6 +41,7 @@ import { getStorageImageUrl } from "../../../../core/utils";
 import { itemCheckKey, itemReviewKey } from "../item-review";
 import { DOMAIN_SK, hostKey as domainHostKey, indexKey as domainIndexKey, queueTenantCleanup } from "../domain";
 import { publicVariants, variantsReady } from "../../../../core/variants";
+import { applyMadeToOrder, madeToOrderSettings } from "../../../../core/made-to-order";
 import { currentFxRates, FxRates, mainCurrency } from "../../../../core/fx";
 import { withEffectiveDeliveryFees, withEffectiveItemPrices } from "../../../../core/fx/inventory";
 import { reserveSlugPut, SlugTakenError, slugKey, transactionFailedAt } from "../slug";
@@ -295,6 +296,12 @@ export class StoreOwnerNotFoundError extends Error {
   }
 }
 
+/* Stage AA: making time is set when the item has one, removed when it doesn't (store default). */
+const itemSetExpression = (storeItem: StoreItem): string =>
+  storeItem.storeItemMakingTime
+    ? ITEM_SET_EXPRESSION.replace(" REMOVE storeItemPrice", ", storeItemMakingTime = :storeItemMakingTime REMOVE storeItemPrice")
+    : ITEM_SET_EXPRESSION.replace(" REMOVE storeItemPrice", " REMOVE storeItemMakingTime, storeItemPrice");
+
 const ITEM_SET_EXPRESSION =
   "SET storeItemId = :storeItemId, storeItemCategoryId = :storeItemCategoryId, storeItemImageUris = :storeItemImageUris, storeItemName = :storeItemName, storeItemStock = :storeItemStock, storeItemPrices = :storeItemPrices, storeItemDescription = :storeItemDescription, storeItemIsActive = :storeItemIsActive, storeItemHashtagIds = :storeItemHashtagIds, storeItemDiscountPercent = :storeItemDiscountPercent, storeItemCustomParams = :storeItemCustomParams, storeItemVariants = :storeItemVariants REMOVE storeItemPrice";
 
@@ -312,6 +319,7 @@ function itemValues(id: string, storeItem: StoreItem): Record<string, unknown> {
     ":storeItemDiscountPercent": storeItem.storeItemDiscountPercent,
     ":storeItemCustomParams": storeItem.storeItemCustomParams,
     ":storeItemVariants": storeItem.storeItemVariants ?? [],
+    ...(storeItem.storeItemMakingTime ? { ":storeItemMakingTime": storeItem.storeItemMakingTime } : {}),
   };
 }
 
@@ -407,7 +415,7 @@ export async function updateStoreItem(
                 Update: {
                   TableName: DEFAULT_TABLE_NAME,
                   Key: itemKey(storeId, id),
-                  UpdateExpression: ITEM_SET_EXPRESSION,
+                  UpdateExpression: itemSetExpression(storeItem),
                   ExpressionAttributeValues: itemValues(id, storeItem),
                   ConditionExpression: "attribute_not_exists(pk)",
                 },
@@ -433,7 +441,7 @@ export async function updateStoreItem(
         Update: {
           TableName: DEFAULT_TABLE_NAME,
           Key: itemKey(storeId, id),
-          UpdateExpression: ITEM_SET_EXPRESSION,
+          UpdateExpression: itemSetExpression(storeItem),
           ExpressionAttributeValues: { ...itemValues(id, storeItem), ":oldCategoryId": oldCategoryId },
           // Same category as when we read it, so the counts we change below are the right ones.
           ConditionExpression: "attribute_exists(pk) AND storeItemCategoryId = :oldCategoryId",
@@ -1120,24 +1128,33 @@ export function toPublicSettings(settings: StoreSettings): StoreSettings {
  * left out too. Delivery fees are filled in the same way. Variant rows (2.7) are cut the same way, and rows that aren't
  * sold are left out; an item whose variant table isn't filled in is left out.
  */
+const cutPrices = (m: StoreItemPrices | undefined, offered: Set<string>): StoreItemPrices =>
+  Object.fromEntries(Object.entries(m ?? {}).filter(([code]) => offered.has(code))) as StoreItemPrices;
+
 export function toPublicInventory(data: StoreInventoryData, rates: FxRates | null = currentFxRates()): StoreInventoryData {
   const currencies = data.settings.currencies;
   const categories = data.categories.filter((c) => c.storeCategoryIsActive === true);
   const activeCategoryIds = new Set(categories.map((c) => c.storeCategoriyId));
   const offered = new Set(data.settings.currencies.map((c) => c.currencyCode));
+  const madeToOrder = madeToOrderSettings(data.settings.general);
   const items = data.items
     .filter((i) => i.storeItemIsActive === true && activeCategoryIds.has(i.storeItemCategoryId))
     // L.2: flagged by the AI check or turned down by an admin.
     .filter((i) => !isItemHiddenByReview(i))
     // A variant item whose table isn't filled in (saved before 2.7) can't be bought yet.
     .filter((i) => variantsReady(i))
+    // Stage AA: what the store's Made to order switches let shoppers see.
+    .map((i) => applyMadeToOrder(i, madeToOrder))
     .map((i) => withEffectiveItemPrices(i, currencies, rates))
     .map((i) => ({
       ...i,
-      storeItemPrices: Object.fromEntries(
-        Object.entries(i.storeItemPrices ?? {}).filter(([code]) => offered.has(code))
-      ),
+      storeItemPrices: cutPrices(i.storeItemPrices, offered),
       storeItemVariants: publicVariants(i.storeItemVariants, offered),
+      storeItemCustomParams: (i.storeItemCustomParams ?? []).map((p) => ({
+        ...p,
+        ...(p.storeParamOptionPrices ? { storeParamOptionPrices: p.storeParamOptionPrices.map((m) => cutPrices(m, offered)) } : {}),
+        ...(p.storeParamPrice ? { storeParamPrice: cutPrices(p.storeParamPrice, offered) } : {}),
+      })),
     }))
     .filter((i) => Object.keys(i.storeItemPrices).length > 0);
   const counts = new Map<string, number>();

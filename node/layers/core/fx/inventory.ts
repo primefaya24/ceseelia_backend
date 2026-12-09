@@ -12,7 +12,8 @@ import { effectivePrices, FxRates } from ".";
 type Currencies = StoreSettings["currencies"];
 
 /** The item with prices (and its variant rows' prices) for every offered currency. */
-export function withEffectiveItemPrices(item: StoreItem, currencies: Currencies, rates: FxRates | null): StoreItem {
+export function withEffectiveItemPrices(source: StoreItem, currencies: Currencies, rates: FxRates | null): StoreItem {
+  const item = withEffectiveParamPrices(source, currencies, rates);
   const rows = item.storeItemVariants ?? [];
   if (rows.length === 0) {
     return { ...item, storeItemPrices: effectivePrices(item.storeItemPrices, currencies, rates).prices as StoreItemPrices };
@@ -47,5 +48,21 @@ export function withEffectiveDeliveryFees<S extends Pick<StoreSettings, "currenc
       ...(local ? { localDelivery: { ...local, bands: each(local.bands) } } : {}),
       ...(g?.shippingZones ? { shippingZones: each(g.shippingZones) } : {}),
     },
+  };
+}
+
+/** Stage AA: the params' extra prices (option prices, a text field's price) in every offered currency. */
+function withEffectiveParamPrices(item: StoreItem, currencies: Currencies, rates: FxRates | null): StoreItem {
+  const params = item.storeItemCustomParams ?? [];
+  if (!params.some((p) => p.storeParamOptionPrices || p.storeParamPrice)) return item;
+  const fill = (m: StoreItemPrices): StoreItemPrices =>
+    Object.keys(m).length === 0 ? {} : (effectivePrices(m, currencies, rates).prices as StoreItemPrices);
+  return {
+    ...item,
+    storeItemCustomParams: params.map((p) => ({
+      ...p,
+      ...(p.storeParamOptionPrices ? { storeParamOptionPrices: p.storeParamOptionPrices.map(fill) } : {}),
+      ...(p.storeParamPrice ? { storeParamPrice: fill(p.storeParamPrice) } : {}),
+    })),
   };
 }

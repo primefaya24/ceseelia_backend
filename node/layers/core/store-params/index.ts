@@ -6,6 +6,7 @@ import type {
   StoreParamDef,
   StoreParameter,
 } from "../interfaces/store";
+import { DEFAULT_TEXT_LENGTH } from "../made-to-order";
 import { isVariantParam, paramOptionList, variantCombinations, variantParams, withVariantTotals } from "../variants";
 
 /*
@@ -45,16 +46,45 @@ export const sameParamKey = (
   b: Pick<StoreParamDef, "storeParamName" | "storeParamTag">
 ): boolean => paramKey(a).toLowerCase() === paramKey(b).toLowerCase();
 
+/**
+ * Stage AA: options and their extra prices, blanks dropped together so they stay lined up. Option
+ * prices only where they're allowed (not on variant params, not on TEXT); none left = no field.
+ */
+function optionsWithPrices(d: Pick<StoreParamDef, "storeParamType" | "storeParamOptions" | "storeParamOptionPrices">, hasVariants: boolean): {
+  storeParamOptions: string[];
+  storeParamOptionPrices?: StoreItemPrices[];
+} {
+  if (d.storeParamType === "TEXT") return { storeParamOptions: [] };
+  const raw = d.storeParamOptions ?? [];
+  const prices = d.storeParamOptionPrices;
+  const kept = raw.map((o, i) => ({ o: clean(o), price: prices?.[i] ?? {} })).filter((x) => x.o.length > 0);
+  const options = kept.map((x) => x.o);
+  if (!prices || hasVariants || !kept.some((x) => Object.keys(x.price).length > 0)) return { storeParamOptions: options };
+  return { storeParamOptions: options, storeParamOptionPrices: kept.map((x) => ({ ...x.price })) };
+}
+
+/** Stage AA, TEXT only: max length, placeholder and price (a {} price is left out). */
+function textFields(d: Pick<StoreParamDef, "storeParamType" | "storeParamMaxLength" | "storeParamPlaceholder" | "storeParamPrice">): Partial<StoreParamDef> {
+  if (d.storeParamType !== "TEXT") return {};
+  return {
+    storeParamMaxLength: d.storeParamMaxLength ?? DEFAULT_TEXT_LENGTH,
+    storeParamPlaceholder: clean(d.storeParamPlaceholder),
+    ...(d.storeParamPrice && Object.keys(d.storeParamPrice).length > 0 ? { storeParamPrice: { ...d.storeParamPrice } } : {}),
+  };
+}
+
 /** The parameter as it is saved: trimmed, blank options dropped, no variants on multiple choice. */
 export function cleanParamDef(d: StoreParamDef): StoreParamDef {
+  const hasVariants = d.storeParamType === "SINGLE_SELECT" && d.storeParamHasVariants === true;
   return {
     storeParamId: clean(d.storeParamId),
     storeParamName: clean(d.storeParamName),
     storeParamTag: clean(d.storeParamTag),
     storeParamType: d.storeParamType,
     storeParamIsMandatory: d.storeParamIsMandatory,
-    storeParamOptions: (d.storeParamOptions ?? []).map(clean).filter((o) => o.length > 0),
-    storeParamHasVariants: d.storeParamType === "SINGLE_SELECT" && d.storeParamHasVariants === true,
+    ...optionsWithPrices(d, hasVariants),
+    storeParamHasVariants: hasVariants,
+    ...textFields(d),
   };
 }
 
@@ -66,8 +96,9 @@ export function itemParamFromDef(d: StoreParamDef): StoreParameter {
     storeParamLabel: clean(d.storeParamName),
     storeParamType: d.storeParamType,
     storeParamIsMandatory: hasVariants ? true : d.storeParamIsMandatory,
-    storeParamOptions: (d.storeParamOptions ?? []).map(clean).filter((o) => o.length > 0),
+    ...optionsWithPrices(d, hasVariants),
     storeParamHasVariants: hasVariants,
+    ...textFields(d),
   };
 }
 

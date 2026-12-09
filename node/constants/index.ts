@@ -248,7 +248,8 @@ export const appConstants = {
   ],
 };
 
-export type STORE_PARAM_TYPE = "SINGLE_SELECT" | "MULTI_SELECT";
+/** TEXT (Stage AA): the shopper types it (a name to embroider); no options. */
+export type STORE_PARAM_TYPE = "SINGLE_SELECT" | "MULTI_SELECT" | "TEXT";
 export type STORE_CURRENCY_CODE = "USD" | "CAD" | "AUD";
 export type STORE_CURRENCY_FLOAT = "LEFT" | "RIGHT";
 

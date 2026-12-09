@@ -24,6 +24,10 @@ export const MAX_LENGTH = {
   paramOption: 40,
   /** Stage R: a store parameter's tag ("Rings" in Size #Rings), merchant-only. */
   paramTag: 30,
+  /** Stage AA: a text parameter's example text ("e.g. Amelia"). */
+  paramPlaceholder: 60,
+  /** Stage AA: a picked value in a cart line: an option, or typed text (UTF-16 units; pricing checks the field's own max). */
+  paramValue: 400,
   rewardsLabel: 30,
   pickupAddress: 200,
   promoRunnerText: 150,
@@ -74,6 +78,10 @@ export const NUMBER_RANGE = {
   commissionPercentBps: { min: 0, max: 3_000 },
   // W.4: how far a local delivery band reaches, in km or miles
   deliveryDistance: { min: 1, max: 500 },
+  // Stage AA: the most characters a text parameter allows (the merchant picks within this)
+  paramTextLength: { min: 1, max: 100 },
+  // Stage AA: making time, in business days
+  makingDays: { min: 0, max: 90 },
 } as const;
 
 /* Max list sizes. The webapp has no caps of its own yet; these are generous. */

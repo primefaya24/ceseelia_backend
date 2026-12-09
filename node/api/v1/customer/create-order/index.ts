@@ -8,6 +8,7 @@ import { sendPublicError } from "../../../../layers/core/http/public-storefront"
 import { createRateLimiter } from "../../../../layers/core/http/rate-limit";
 import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cache";
 import { Fulfilment, priceLines, Quote, QuoteLineInput } from "../../../../layers/core/pricing";
+import { quoteShipEstimate } from "../../../../layers/core/made-to-order";
 import { getClientIp, isUlid } from "../../../../layers/core/utils";
 import { isEmailOrEmpty, isPhoneOrEmpty } from "../../../../layers/core/utils/validation";
 import {
@@ -322,6 +323,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     sessionId = checkout.sessionId;
 
     const { token, hash } = newStatusToken();
+    // Stage AA: the latest making time of its items (custom orders have their own timing).
+    const shipBy = custom ? null : quoteShipEstimate(store, quote.lines, now);
     const order: StoreOrder = {
       storeOrderId: orderId,
       storeId,
@@ -342,6 +345,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
         quantity: l.quantity,
         params: l.params,
         unitPriceMinor: l.unitPriceMinor,
+        ...(l.extrasMinor > 0 ? { extrasMinor: l.extrasMinor } : {}),
         discountPercent: l.discountPercent,
         subtotalMinor: l.subtotalMinor,
         discountMinor: l.discountMinor,
@@ -372,6 +376,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       storeOrderPricesIncludeTax: quote.pricesIncludeTax,
       storeOrderTotalMinor: quote.totalMinor,
       ...(card ? { storeOrderGiftCard: { giftCardId: card.giftCardId, last4: card.last4 ?? "", amountMinor: giftMinor, refundedMinor: 0 } } : {}),
+      ...(shipBy ? { storeOrderShipBy: shipBy } : {}),
       ...(custom ? { storeOrderOffer: { offerId: custom.offer.offerId, conversationId: custom.offer.conversationId, note: custom.offer.note } } : {}),
       ...(quote.fx ? { storeOrderFx: quote.fx } : {}),
       storeOrderCommission: commission,

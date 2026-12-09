@@ -1,4 +1,5 @@
 import { PassThrough } from "stream";
+import { pickText } from "../core/made-to-order";
 import { StoreOrder } from "../core/interfaces/store";
 import { money, taxNumberLabel } from "./order-email-templates";
 
@@ -97,7 +98,7 @@ export function receiptPdf(o: StoreOrder, store: ReceiptStore): Promise<Buffer> 
         doc.addPage();
         y = 54;
       }
-      const picks = l.params.map((x) => x.values.join(", ")).filter(Boolean).join(" · ");
+      const picks = l.params.map(pickText).filter(Boolean).join(" · ");
       const name = pdfText(l.itemName) + (picks ? `\n${pdfText(picks)}` : "") + (l.discountMinor > 0 ? `\nSaved ${money(l.discountMinor, c)}` : "");
       doc.fillColor("#111827").text(name, left, y, { width: qtyX - left - 10 });
       const bottom = doc.y;

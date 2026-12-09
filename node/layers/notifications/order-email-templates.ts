@@ -1,4 +1,5 @@
 import { StoreOrder, StoreOrderStatus } from "../core/interfaces/store";
+import { pickText } from "../core/made-to-order";
 import { trackingView } from "../core/tracking";
 import { escapeHtml } from "../core/utils/validation";
 
@@ -64,7 +65,7 @@ function linesTable(o: StoreOrder, withTotals: boolean): string {
     `<tr><td style="padding:4px 0;${strong ? "font-weight:700" : ""}">${left}</td><td style="padding:4px 0;text-align:right;white-space:nowrap;${strong ? "font-weight:700" : ""}">${right}</td></tr>`;
   const items = o.storeOrderLines
     .map((l) => {
-      const picks = l.params.map((x) => x.values.join(", ")).filter(Boolean).join(" · ");
+      const picks = l.params.map(pickText).filter(Boolean).join(" · ");
       return row(`${l.quantity} × ${e(l.itemName)}${picks ? `<br><span style="color:#6b7280;font-size:13px">${e(picks)}</span>` : ""}`, money(l.totalMinor, c));
     })
     .join("");
@@ -97,6 +98,19 @@ function fulfilment(o: StoreOrder, store: EmailStore): string {
   return p(`<strong>Pickup</strong>${store.pickupAddress ? ` at ${e(store.pickupAddress)}` : ""}. The store will let you know when it's ready.`);
 }
 
+/** Stage AA: "Tue, Dec 16" for a YYYY-MM-DD date. */
+export function shipDate(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? date
+    : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** Stage AA: "Tue, Dec 16 – Thu, Dec 18" (one date when both are the same). */
+export function shipRange(r: { from: string; to: string }): string {
+  return r.from === r.to ? shipDate(r.to) : `${shipDate(r.from)} – ${shipDate(r.to)}`;
+}
+
 /* The shopper's receipt, once the order is paid. */
 export function receiptEmail(o: StoreOrder, store: EmailStore, orderUrl: string): RenderedEmail {
   return {
@@ -106,6 +120,7 @@ export function receiptEmail(o: StoreOrder, store: EmailStore, orderUrl: string)
       [
         p(`<strong>${e(store.storeName)}</strong> has your order <strong>${e(o.storeOrderCode)}</strong>, and your payment went through.`),
         linesTable(o, true),
+        o.storeOrderShipBy ? p(`<strong>Made to order:</strong> estimated to ${o.storeOrderType === "DELIVERY" ? "ship" : "be ready"} ${e(shipRange(o.storeOrderShipBy))}.`) : "",
         fulfilment(o, store),
         o.storeOrderNote ? p(`<strong>Your note:</strong> ${e(o.storeOrderNote)}`) : "",
         store.taxNumber ? p(`<span style="color:#6b7280;font-size:13px">${e(store.storeName)} ${taxNumberLabel(o.storeOrderCurrency)} ${e(store.taxNumber)}</span>`) : "",
@@ -200,6 +215,7 @@ export function newOrderEmail(o: StoreOrder, store: EmailStore, dashboardUrl: st
           ? p(`<strong style="color:#b91c1c">Something in this order ran out of stock</strong> before the payment landed. Restock and fulfil it, or refund the customer.`)
           : "",
         linesTable(o, true),
+        o.storeOrderShipBy ? p(`<strong>${o.storeOrderType === "DELIVERY" ? "Ship" : "Ready"} by ${e(shipDate(o.storeOrderShipBy.to))}</strong> (the latest date the customer was given).`) : "",
         o.storeOrderNote ? p(`<strong>Note:</strong> ${e(o.storeOrderNote)}`) : "",
         button(dashboardUrl, "Open the order"),
       ].join(""),

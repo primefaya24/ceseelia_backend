@@ -67,6 +67,8 @@ export function shopperOrderView(o: StoreOrder, store: { storeName: string; stor
     ...(o.storeOrderGiftCard ? { giftCard: { last4: o.storeOrderGiftCard.last4, amountMinor: o.storeOrderGiftCard.amountMinor } } : {}), // Stage X
     // Stage Y: the conversation this custom order came from (the order's token opens it).
     ...(o.storeOrderOffer ? { conversationId: o.storeOrderOffer.conversationId } : {}),
+    // Stage AA: when a made-to-order order should ship.
+    ...(o.storeOrderShipBy ? { shipBy: o.storeOrderShipBy } : {}),
     refundedMinor: o.storeOrderRefundedMinor ?? 0,
     createdAt: o.storeOrderCreatedAt,
     paidAt: o.storeOrderPaidAt ?? null,
