@@ -9,8 +9,9 @@ work; add a dated line after every change or results check. Site setup and deplo
       `facebook / paid / calgary`. Another test account that night (23:35) was saved with no campaign;
       how it was opened isn't known. Test accounts still to delete (owner), or they count in the results._
 - [x] M2. **Ad approved:** _passed review 2026-12-07 (status Scheduled); start time then moved up._
-- [ ] M3. **Facebook page (owner):** cover, description, website link, button; post 1 on Dec 7
-      (pin it), post 2 on Dec 8, post 3 on Dec 9.
+- [x] M3. **Facebook page (owner):** cover, description, website link, button, posts 1–3 _(posted by
+      2026-12-09)_.
+- [ ] M3b. **Page posts, batch 2 (owner):** the 7 in `posts/` (see Files), one a day or every other day.
 - [ ] M4. **First results check (owner sends a screenshot, Dec 10 or 11).** No edits before then.
 - [ ] M5. **Final results (Dec 21),** then decide: Edmonton with the same setup, or a new message.
 - [ ] M6. **Hanadi's store as real proof** on ceseelia.com and in ads, with her OK (≈ Dec 13).
@@ -83,7 +84,10 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
 
 ## Files (`~/Documents/ceseelia_ads`, on the owner's computer only, not in git)
 - Ad images: `feed-4x5`, `square-1x1`, `story-9x16`, `wide-191x1` (.png). Campaign 1 uses the last three.
-- `page/`: cover, three posts (image + text), description, website link, price reply.
+- `page/`: cover, description, website link, price reply. Posts 1–3 were deleted once posted.
+- `posts/NN-name/`: `image.png` + `post.txt` per post. Batch 2 (2026-12-09): gift cards, custom
+  orders, holiday rush, sales tax, pickup or delivery, how it works, tag a maker. Images from
+  `source/posts/make.py` (`python3 make.py [name]`; captions are only written if missing).
 - `source/`: the HTML for each image; `bash render.sh <name> <width> <height>` makes the PNG.
 - Outside Alberta, change "GST 5%" and the "Made in Alberta" badge.
 
@@ -101,3 +105,4 @@ Always tag links, or the sign-up shows as "No campaign". Lowercase, one `utm_cam
 - **2026-12-07:** tracking on by default in the US and Canada outside Quebec; Privacy Policy updated in
   prod first. The owner is telling the current merchants personally.
 - **2026-12-07:** campaign 1 approved; start moved to 07:00 MST the same day.
+- **2026-12-09:** posts 1–3 posted (files deleted); batch 2 of seven page posts made in `posts/`.
