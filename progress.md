@@ -1993,26 +1993,26 @@ anywhere (editor, storefront, cart, checkout, emails), so other shops see no cha
 
 ### AA.1 Backend
 
-- [ ] AA.1a `general.madeToOrder` {personalisation, optionPrices, makingTime, makingDaysMin, makingDaysMax}; validation.
-- [ ] AA.1b Param type TEXT (`storeParamMaxLength`, `storeParamPlaceholder`, `storeParamPrice`) and
+- [x] AA.1a `general.madeToOrder` {personalisation, optionPrices, makingTime, makingDaysMin, makingDaysMax}; validation.
+- [x] AA.1b Param type TEXT (`storeParamMaxLength`, `storeParamPlaceholder`, `storeParamPrice`) and
       `storeParamOptionPrices` (one price map per option) on store parameters and item copies.
-- [ ] AA.1c Item `storeItemMakingTime` {mode: READY | CUSTOM, minDays, maxDays}; missing = store default.
-- [ ] AA.1d Public data (`toPublicInventory`) applies the switches and fills extras' prices in every
+- [x] AA.1c Item `storeItemMakingTime` {mode: READY | CUSTOM, minDays, maxDays}; missing = store default.
+- [x] AA.1d Public data (`toPublicInventory`) applies the switches and fills extras' prices in every
       currency (T.4 rules), so quote and create-order follow them too.
-- [ ] AA.1e `priceLines`: text checks (length, no emoji), extras per unit (`extraMinor` per pick,
+- [x] AA.1e `priceLines`: text checks (length, no emoji), extras per unit (`extraMinor` per pick,
       `extrasMinor` per line), discount on the item only; `shipEstimate` on the quote.
-- [ ] AA.1f Orders keep the extras and `storeOrderShipBy`; Stripe line names, emails and the receipt
+- [x] AA.1f Orders keep the extras and `storeOrderShipBy`; Stripe line names, emails and the receipt
       PDF show text picks as `Name: "Amelia"` and the estimate.
-- [ ] AA.1g Tests.
+- [x] AA.1g Tests.
 
 ### AA.2 Webapp (WA §6h)
 
-- [ ] AA.2a Settings card "Made to order" (three switches, default making time).
-- [ ] AA.2b Parameter editor: Text type; extra price per option.
-- [ ] AA.2c Item editor: making time.
-- [ ] AA.2d Product page: text field with counter, extras on chips, price on the button, making time.
-- [ ] AA.2e Cart, checkout, order page: picks with extras; estimated ship date.
-- [ ] AA.2f Merchant order: personalisation box (monospace, Copy), "Ship by" in the drawer and list.
+- [x] AA.2a Settings card "Made to order" (three switches, default making time).
+- [x] AA.2b Parameter editor: Text type; extra price per option.
+- [x] AA.2c Item editor: making time.
+- [x] AA.2d Product page: text field with counter, extras on chips, price on the button, making time.
+- [x] AA.2e Cart, checkout, order page: picks with extras; estimated ship date.
+- [x] AA.2f Merchant order: personalisation box (monospace, Copy), "Ship by" in the drawer and list.
 - [ ] AA.3 Dev deploy; owner QA; prod only with the owner's OK.
 
 ---
@@ -2516,6 +2516,7 @@ anywhere (editor, storefront, cart, checkout, emails), so other shops see no cha
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | Stage AA made to order (§6h): personalisation fields (TEXT params, no emoji, flat extra price), option prices, making time with a ship estimate on quotes, orders, emails and the merchant's "Ship by". All behind Settings › Made to order (off by default). On dev for the owner's QA; not in prod yet. |
 | 2026-12-09 | **Prod release** (owner's OK): W.9 Lloydminster GST only on its Saskatchewan side. Webapp first, then backend; API healthy. |
 | 2026-12-09 | W.9 Lloydminster's Saskatchewan side taxed GST only (no PST), on dev; not in prod yet. Lloydminster paid ad held (marketing.md M7b). |
 | 2026-12-09 | **Prod release** (owner's QA and OK): W.8 places list (50 states only), checkout's "Ships to" line with the local distance, See where sheet. Webapp first, then backend. |
