@@ -28,6 +28,9 @@ export const MAX_LENGTH = {
   paramPlaceholder: 60,
   /** Stage AA: a picked value in a cart line: an option, or typed text (UTF-16 units; pricing checks the field's own max). */
   paramValue: 400,
+  /** Item details ("Material: cotton"), shown under the description. */
+  detailLabel: 30,
+  detailValue: 150,
   rewardsLabel: 30,
   pickupAddress: 200,
   promoRunnerText: 150,
@@ -89,6 +92,8 @@ export const MAX_COUNT = {
   itemImages: 10,
   itemHashtags: 30,
   itemParams: 10,
+  /** Item details per item. */
+  itemDetails: 20,
   paramOptions: 30,
   /** Stage R: store parameters (Shape, Size…) a store may define. */
   storeParams: 50,

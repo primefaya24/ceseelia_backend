@@ -7,6 +7,7 @@ import { appConstants } from "../../../../../constants";
 import {
   isStoreItemPure,
   isStoreItemValid,
+  cleanItemDetails,
 } from "../../../../../layers/core/interfaces/store";
 import { withVariantTotals } from "../../../../../layers/core/variants";
 import { listStoreParams, StoreRecordNotFoundError, updateStoreItem } from "../../../../../layers/aws/dynamodb/dynamo-entities/store";
@@ -52,6 +53,10 @@ function pureRequestParams(req: Request): boolean {
  */
 function validRequestParams(req: Request): boolean {
   req.body.storeItem = withVariantTotals(req.body.storeItem);
+  // Details: trimmed, blank rows dropped; none = no field.
+  const details = cleanItemDetails(req.body.storeItem.storeItemDetails);
+  const { storeItemDetails: _d, ...rest } = req.body.storeItem;
+  req.body.storeItem = details.length > 0 ? { ...rest, storeItemDetails: details } : rest;
   return isStoreItemValid(
     req.body.storeItem,
     req.body.storeId,

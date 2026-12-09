@@ -55,11 +55,18 @@ export class StoreCheckTimeoutError extends Error {
 
 const major = (minor: number) => (Number.isFinite(minor) ? (minor / 100).toFixed(2) : "");
 
+/** The description with the item's details under it ("Material: cotton"), as the checks read it. */
+export function withDetails(i: Pick<StoreItem, "storeItemDescription" | "storeItemDetails">): string {
+  const lines = (i.storeItemDetails ?? []).map((d) => `${d.label}: ${d.value}`);
+  return lines.length ? `${i.storeItemDescription}\n\nDetails:\n${lines.join("\n")}` : i.storeItemDescription;
+}
+
 function batchItem(i: StoreItem, categoryName: string, withImage: boolean): AiBatchItem {
   return {
     id: i.storeItemId,
     name: i.storeItemName,
-    description: i.storeItemDescription,
+    // Details are shopper-facing text too: checked with the description.
+    description: withDetails(i),
     category: categoryName,
     prices: Object.fromEntries(Object.entries(i.storeItemPrices ?? {}).map(([c, v]) => [c, major(v as number)])),
     options: (i.storeItemCustomParams ?? []).map((p) => `${p.storeParamLabel}: ${(p.storeParamOptions ?? []).join(", ")}`),
@@ -101,7 +108,8 @@ export async function checkCatalogue(
   const rules = runRuleChecks({
     storeName: input.storeName,
     storeDescription: input.slogan,
-    items: input.items,
+    // Details are scanned with the description.
+    items: input.items.map((i) => ({ ...i, storeItemDescription: withDetails(i) })),
   });
   const photos = pickImageItems(input.items, rules.hints, undefined, opts.rng);
   const categoryName = new Map(input.categories.map((c) => [c.storeCategoriyId, c.storeCategoryName]));
@@ -200,6 +208,7 @@ export function itemCheckFingerprint(i: StoreItem): string {
   const seen = {
     name: i.storeItemName,
     description: i.storeItemDescription,
+    details: i.storeItemDetails ?? [],
     category: i.storeItemCategoryId,
     images: i.storeItemImageUris,
     prices: i.storeItemPrices,

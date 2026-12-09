@@ -1077,6 +1077,11 @@ export interface StoreItem {
   /* Stage AA: READY (ships now) or CUSTOM business days; missing = the store's default making time. */
   storeItemMakingTime?: MakingTime;
   /*
+   * Details: facts shoppers read ("Material: 100% cotton"), shown under the description in this
+   * order. Not choices (those are params). Missing or [] = none. Up to 20, trimmed, never blank.
+   */
+  storeItemDetails?: StoreItemDetail[];
+  /*
    * L.2: the AI store check's verdict on this item once its store is live. Written only by the
    * server (the background item check and the admin decision), never by create-item. FLAGGED or
    * REJECTED = hidden from shoppers (`isItemHiddenByReview`); APPROVED = an admin cleared it.
@@ -1085,6 +1090,32 @@ export interface StoreItem {
   storeItemReview?: StoreItemReview;
   /* L.2: fingerprint of what the item check last looked at (`itemCheckFingerprint`). Server only. */
   storeItemCheckedHash?: string;
+}
+
+export interface StoreItemDetail {
+  label: string;
+  value: string;
+}
+
+/** Details as saved: trimmed, empty rows (both blank) dropped. */
+export function cleanItemDetails(details: StoreItemDetail[] | undefined): StoreItemDetail[] {
+  return (details ?? [])
+    .map((d) => ({ label: String(d.label ?? "").trim(), value: String(d.value ?? "").trim() }))
+    .filter((d) => d.label.length > 0 || d.value.length > 0);
+}
+
+function areItemDetailsValid(details: StoreItemDetail[] | undefined): boolean {
+  if (details === undefined) return true;
+  return (
+    details.length <= MAX_COUNT.itemDetails &&
+    details.every(
+      (d) =>
+        d.label.length > 0 &&
+        d.value.length > 0 &&
+        isMaxLength(d.label, MAX_LENGTH.detailLabel) &&
+        isMaxLength(d.value, MAX_LENGTH.detailValue)
+    )
+  );
 }
 
 export type StoreItemReviewStatus = "FLAGGED" | "APPROVED" | "REJECTED";
@@ -1134,7 +1165,10 @@ export function isStoreItemPure(storeItem: StoreItem): boolean {
     i.storeItemCustomParams.every((p) => isObject(p) && isStoreParameterPure(p)) &&
     (i.storeItemVariants === undefined ||
       (Array.isArray(i.storeItemVariants) && i.storeItemVariants.every(isStoreItemVariantPure))) &&
-    (i.storeItemMakingTime === undefined || isObject(i.storeItemMakingTime))
+    (i.storeItemMakingTime === undefined || isObject(i.storeItemMakingTime)) &&
+    (i.storeItemDetails === undefined ||
+      (Array.isArray(i.storeItemDetails) &&
+        i.storeItemDetails.every((d) => isObject(d) && typeof d.label === "string" && typeof d.value === "string")))
   );
 }
 
@@ -1169,6 +1203,7 @@ export function isStoreItemValid(
     i.storeItemCustomParams.length <= MAX_COUNT.itemParams &&
     i.storeItemCustomParams.every(isStoreParameterValid) &&
     (i.storeItemMakingTime === undefined || isMakingTime(i.storeItemMakingTime)) &&
+    areItemDetailsValid(i.storeItemDetails) &&
     areVariantsValid(i, isStoreItemPricesValid)
   );
 }

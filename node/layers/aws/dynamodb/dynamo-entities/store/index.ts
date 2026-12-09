@@ -296,11 +296,19 @@ export class StoreOwnerNotFoundError extends Error {
   }
 }
 
-/* Stage AA: making time is set when the item has one, removed when it doesn't (store default). */
-const itemSetExpression = (storeItem: StoreItem): string =>
-  storeItem.storeItemMakingTime
-    ? ITEM_SET_EXPRESSION.replace(" REMOVE storeItemPrice", ", storeItemMakingTime = :storeItemMakingTime REMOVE storeItemPrice")
-    : ITEM_SET_EXPRESSION.replace(" REMOVE storeItemPrice", " REMOVE storeItemMakingTime, storeItemPrice");
+/*
+ * Optional item fields: set when the item has them, removed when it doesn't (Stage AA making
+ * time: missing = the store's default; details: missing = none).
+ */
+const OPTIONAL_ITEM_FIELDS = ["storeItemMakingTime", "storeItemDetails"] as const;
+const itemSetExpression = (storeItem: StoreItem): string => {
+  const set = OPTIONAL_ITEM_FIELDS.filter((f) => storeItem[f] !== undefined);
+  const remove = OPTIONAL_ITEM_FIELDS.filter((f) => storeItem[f] === undefined);
+  return ITEM_SET_EXPRESSION.replace(
+    " REMOVE storeItemPrice",
+    `${set.map((f) => `, ${f} = :${f}`).join("")} REMOVE ${[...remove, "storeItemPrice"].join(", ")}`
+  );
+};
 
 const ITEM_SET_EXPRESSION =
   "SET storeItemId = :storeItemId, storeItemCategoryId = :storeItemCategoryId, storeItemImageUris = :storeItemImageUris, storeItemName = :storeItemName, storeItemStock = :storeItemStock, storeItemPrices = :storeItemPrices, storeItemDescription = :storeItemDescription, storeItemIsActive = :storeItemIsActive, storeItemHashtagIds = :storeItemHashtagIds, storeItemDiscountPercent = :storeItemDiscountPercent, storeItemCustomParams = :storeItemCustomParams, storeItemVariants = :storeItemVariants REMOVE storeItemPrice";
@@ -320,6 +328,7 @@ function itemValues(id: string, storeItem: StoreItem): Record<string, unknown> {
     ":storeItemCustomParams": storeItem.storeItemCustomParams,
     ":storeItemVariants": storeItem.storeItemVariants ?? [],
     ...(storeItem.storeItemMakingTime ? { ":storeItemMakingTime": storeItem.storeItemMakingTime } : {}),
+    ...(storeItem.storeItemDetails ? { ":storeItemDetails": storeItem.storeItemDetails } : {}),
   };
 }
 

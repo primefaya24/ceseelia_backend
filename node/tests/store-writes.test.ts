@@ -178,7 +178,7 @@ describe("item prices are written per currency (2.5)", () => {
     await updateStoreItem("S1", { ...item(), storeItemPrices: { USD: 6500, CAD: 8900 } }, undefined, false);
     const write = ddb.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems![1].Update!;
     expect(write.UpdateExpression).toContain("storeItemPrices = :storeItemPrices");
-    expect(write.UpdateExpression).toMatch(/ REMOVE (storeItemMakingTime, )?storeItemPrice$/);
+    expect(write.UpdateExpression).toMatch(/ REMOVE (storeItemMakingTime, )?(storeItemDetails, )?storeItemPrice$/);
     expect(write.ExpressionAttributeValues![":storeItemPrices"]).toEqual({ USD: 6500, CAD: 8900 });
     expect(write.ExpressionAttributeValues).not.toHaveProperty(":storeItemPrice");
   });
