@@ -357,8 +357,10 @@ describe("the store's side", () => {
     expect(log.reduce((n, l) => n + l.amountMinor, 0)).toBe(5000);
   });
   it("issues up to 250 a month, with no commission, and can take one back", async () => {
-    for (let i = 0; i < 5; i++) expect((await issue(5000)).status).toBe(201);
-    expect((await issue(1000)).body).toMatchObject({ code: "ISSUE_LIMIT", leftMinor: 0 });
+    for (let i = 0; i < 4; i++) expect((await issue(5000)).status).toBe(201);
+    expect((await issue(5100)).body).toMatchObject({ code: "ISSUE_LIMIT", leftMinor: 5000, message: expect.stringMatching(/up to .*50\.00/) });
+    expect((await issue(5000)).status).toBe(201);
+    expect((await issue(1000)).body).toMatchObject({ code: "ISSUE_LIMIT", leftMinor: 0, message: expect.stringContaining("next month") });
     const { cards, issuedMinor } = (await send("get", `/store/gift-cards/list/${STORE}`)).body;
     expect(issuedMinor).toBe(25000);
     expect(JSON.stringify(cards)).not.toMatch(/codeHash|acct_|cs_/);

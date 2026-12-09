@@ -4,7 +4,7 @@ import { MAX_LENGTH } from "../../../../constants/input-limits";
 import { getAuth, storeMember, validateAndExecuteHttpApiRoute } from "../../../../layers/core/http";
 import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cache";
 import { createRateLimiter } from "../../../../layers/core/http/rate-limit";
-import { GIFT_CARD_ISSUE_MONTH_MINOR, GiftCard, giftCardView, hasLink, isGiftCardAmount } from "../../../../layers/core/gift-cards";
+import { GIFT_CARD_AMOUNT, GIFT_CARD_ISSUE_MONTH_MINOR, GiftCard, giftCardView, hasLink, isGiftCardAmount } from "../../../../layers/core/gift-cards";
 import { mainCurrency } from "../../../../layers/core/fx";
 import { isUlid } from "../../../../layers/core/utils";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../../../../layers/aws/dynamodb/dynamo-entities/gift-card";
 import { getStoreInventoryData } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { deliverGiftCard, emailGiftCard } from "../../../../layers/notifications/gift-card-emails";
+import { money } from "../../../../layers/notifications/order-email-templates";
 import { refundGiftCard } from "../../../../layers/payments/gift-card-sale";
 import { cleanPerson, isPersonValid } from "../../customer/gift-cards";
 import { sendServerError } from "../../admin/route-errors";
@@ -176,7 +177,12 @@ async function issue(req: Request, res: Response): Promise<void> {
   };
   if (!(await issueGiftCard(card, now))) {
     const leftMinor = Math.max(0, GIFT_CARD_ISSUE_MONTH_MINOR - (await issuedThisMonthMinor(storeId, now)));
-    return fail(res, 409, "ISSUE_LIMIT", "That's over this month's limit for cards you make yourself.", { leftMinor });
+    const most = Math.min(leftMinor, GIFT_CARD_AMOUNT.max);
+    const text =
+      most < GIFT_CARD_AMOUNT.min
+        ? "You've reached this month's limit for cards you make yourself. You can make more next month."
+        : `That's over this month's limit for cards you make yourself. You can make a card for up to ${money(most, currency)}.`;
+    return fail(res, 409, "ISSUE_LIMIT", text, { leftMinor });
   }
   await deliverGiftCard(storeId, card.giftCardId); // if it fails, the sweeper tries again
   res.status(201).send({ card: await fresh(card) });
