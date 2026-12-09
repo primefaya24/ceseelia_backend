@@ -310,7 +310,7 @@ Nothing here blocks paying users. Claude's items first, then the owner's.
       `canadaTaxComponents(…, { noProvincial })` and `isLloydminsterSk` in `layers/core/tax/canada.ts`;
       `priceLines` uses the delivery's postal code, or for pickup the store's pickup address (else its own
       address). The rest of Saskatchewan and the Alberta side are unchanged. WA: the tax card's line for
-      the store's own place shows GST only there, "· no PST in Lloydminster". _On dev._
+      the store's own place shows GST only there, "· no PST in Lloydminster". _In prod 2026-12-09 (owner's OK)._
 - [x] Z3b. **Sign-up source (V.1, owner 2026-12-06):** campaign names (`utm_*`, `ref`) from
       ceseelia.com's links saved once with a new account; Admin › Users › Where sign-ups come
       from. Privacy Policy line added. _In prod 2026-12-06 (owner approved the
@@ -2470,6 +2470,7 @@ or 30 days, once, withdrawable. Deposits later (two prices for now).
 
 | Date | Change |
 |---|---|
+| 2026-12-09 | **Prod release** (owner's OK): W.9 Lloydminster GST only on its Saskatchewan side. Webapp first, then backend; API healthy. |
 | 2026-12-09 | W.9 Lloydminster's Saskatchewan side taxed GST only (no PST), on dev; not in prod yet. Lloydminster paid ad held (marketing.md M7b). |
 | 2026-12-09 | **Prod release** (owner's QA and OK): W.8 places list (50 states only), checkout's "Ships to" line with the local distance, See where sheet. Webapp first, then backend. |
 | 2026-12-09 | W.8 places list (50 states only) and checkout's "Ships to" line + sheet, on dev for the owner's QA; not in prod yet. |
