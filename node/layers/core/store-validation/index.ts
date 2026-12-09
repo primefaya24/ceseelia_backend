@@ -111,7 +111,7 @@ export async function checkCatalogue(
     categories: input.categories.map((c) => c.storeCategoryName),
   };
 
-  const batches: AiBatch[] = chunk(input.items).map((items, k) => {
+  const batches: AiBatch[] = (input.items.length ? chunk(input.items) : [[]]).map((items: StoreItem[], k) => {
     const ids = new Set(items.map((i) => i.storeItemId));
     return {
       store: { ...store, ...(k === 0 && input.logoUri ? { logoUri: input.logoUri } : {}) },
@@ -167,7 +167,8 @@ export async function runSmartStoreValidation(
     checkCatalogue(
       {
         storeName: settings.storeInfo?.storeName ?? "",
-        slogan: settings.storeInfo?.slogan ?? "",
+        // Stage Y: what it makes to order is all there is to read in a store without items.
+        slogan: [settings.storeInfo?.slogan, settings.general?.customOrders?.enabled ? settings.general.customOrders.intro : ""].filter(Boolean).join("\n"),
         logoUri: settings.storeInfo?.logoUri || undefined,
         categories,
         items,

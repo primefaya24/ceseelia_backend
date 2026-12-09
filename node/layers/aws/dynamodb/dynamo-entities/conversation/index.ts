@@ -7,6 +7,7 @@ import {
   GetCommand,
   QueryCommand,
   TransactWriteCommand,
+  TransactWriteCommandInput,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { appConstants } from "../../../../../constants";
@@ -71,6 +72,10 @@ export interface Conversation {
   kind: ConversationKind;
   orderId: string | null;
   orderCode: string | null;
+  /** Stage Y: an inquiry that asks for a custom order. */
+  custom?: boolean;
+  /** Stage Y: the store sent a price in it (CONVO_OFFER# rows). */
+  hasOffers?: boolean;
   customerName: string;
   customerEmail: string;
   status: ConversationStatus;
@@ -102,6 +107,8 @@ export interface ConversationMessage {
   body: string;
   /** S3 keys under store/<storeId>/messages/<conversationId>/. */
   images: string[];
+  /** Stage Y: the price this message shows. */
+  offerId?: string;
   at: number;
   /** Store messages: the member who sent it (never shown to the shopper). */
   byUserId?: string;
@@ -151,6 +158,8 @@ const fromRow = (r: Record<string, unknown>): Conversation => ({
   kind: r.kind === "ORDER" ? "ORDER" : "INQUIRY",
   orderId: (r.orderId as string) || null,
   orderCode: (r.orderCode as string) || null,
+  ...(r.custom === true ? { custom: true } : {}),
+  ...(r.hasOffers === true ? { hasOffers: true } : {}),
   customerName: String(r.customerName ?? ""),
   customerEmail: String(r.customerEmail ?? ""),
   status: r.status === "BLOCKED" ? "BLOCKED" : "OPEN",
@@ -176,6 +185,7 @@ const msgFromRow = (r: Record<string, unknown>): ConversationMessage => ({
   body: String(r.body ?? ""),
   images: Array.isArray(r.images) ? (r.images as string[]) : [],
   at: Number(r.at ?? 0),
+  ...(typeof r.offerId === "string" ? { offerId: r.offerId } : {}),
   ...(typeof r.byUserId === "string" ? { byUserId: r.byUserId } : {}),
   cursor: String(r.sk),
 });
@@ -228,6 +238,7 @@ export interface NewMessage {
   body: string;
   images: string[];
   byUserId?: string;
+  offerId?: string;
 }
 
 /** The conversation can't take messages (an admin blocked it). */
@@ -249,6 +260,7 @@ export async function createConversation(
     customerName: string;
     customerEmail: string;
     tokenHash?: string;
+    custom?: boolean;
   },
   first: NewMessage,
   now: number
@@ -262,6 +274,7 @@ export async function createConversation(
     kind: input.kind,
     orderId: input.orderId,
     orderCode: input.orderCode,
+    ...(input.custom ? { custom: true } : {}),
     customerName: input.customerName,
     customerEmail: input.customerEmail,
     status: "OPEN",
@@ -317,7 +330,9 @@ export async function addMessage(
   storeId: string,
   id: string,
   msg: NewMessage,
-  now: number
+  now: number,
+  /** Stage Y: the offer the message shows, saved with it. */
+  offer?: NonNullable<TransactWriteCommandInput["TransactItems"]>[number]
 ): Promise<{ conversation: Conversation; message: ConversationMessage; before: Conversation }> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const c = await getConversation(storeId, id);
@@ -330,6 +345,9 @@ export async function addMessage(
     const sk = msgSk(id, at, msgId);
     const message: ConversationMessage = { messageId: msgId, ...msg, at, cursor: sk };
     const { cursor: _c, ...messageRow } = message;
+    // Photos sent right after the text (a new custom order request) keep the text in the inbox.
+    const addsPhotos = !msg.body && c.lastFrom === msg.from && at - c.lastAt < 2 * 60_000 && !!c.preview && !c.preview.startsWith("📷");
+    const preview = addsPhotos ? `📷 ${c.preview}` : previewOf(msg.body, msg.images.length);
     const unreadField = fromCustomer ? "storeUnread" : "customerUnread";
     const readField = fromCustomer ? "customerReadAt" : "storeReadAt";
     try {
@@ -343,13 +361,14 @@ export async function addMessage(
                 // The sender has read everything up to their own message.
                 UpdateExpression: `SET lastAt = :at, lastFrom = :from, preview = :pv, actSk = :act, ${readField} = :at, ${
                   fromCustomer ? "customerUnread" : "storeUnread"
-                } = :zero ADD messageCount :one, ${unreadField} :one`,
+                } = :zero${offer ? ", hasOffers = :true" : ""} ADD messageCount :one, ${unreadField} :one`,
                 ConditionExpression: "attribute_exists(pk) AND actSk = :oldAct AND #st <> :blocked",
                 ExpressionAttributeNames: { "#st": "status" },
                 ExpressionAttributeValues: {
                   ":at": at,
                   ":from": msg.from,
-                  ":pv": previewOf(msg.body, msg.images.length),
+                  ":pv": preview,
+                  ...(offer ? { ":true": true } : {}),
                   ":act": newAct,
                   ":oldAct": c.actSk,
                   ":blocked": "BLOCKED",
@@ -361,6 +380,7 @@ export async function addMessage(
             { Delete: { TableName: TABLE, Key: { pk: storePk(storeId), sk: c.actSk } } },
             { Put: { TableName: TABLE, Item: { pk: storePk(storeId), sk: newAct, conversationId: id } } },
             { Put: { TableName: TABLE, Item: { pk: storePk(storeId), sk, ...messageRow } } },
+            ...(offer ? [offer] : []),
             ...(fromCustomer
               ? [
                   {
@@ -393,7 +413,8 @@ export async function addMessage(
       ...c,
       lastAt: at,
       lastFrom: msg.from,
-      preview: previewOf(msg.body, msg.images.length),
+      preview,
+      ...(offer ? { hasOffers: true } : {}),
       actSk: newAct,
       messageCount: c.messageCount + 1,
       storeUnread: fromCustomer ? c.storeUnread + 1 : 0,

@@ -59,6 +59,8 @@ export function orderSessionParams(input: {
   customerEmail: string;
   /** Stage X: what a gift card already paid of the total. */
   giftCard?: { orderCode: string; amountMinor: number };
+  /** Stage Y: paying a price from a conversation, so "back" returns to it. */
+  offer?: { offerId: string; conversationId: string };
   now?: number;
 }): Stripe.Checkout.SessionCreateParams {
   const metadata = { orderId: input.orderId, storeId: input.storeId };
@@ -77,7 +79,7 @@ export function orderSessionParams(input: {
     // The status token stays in the shopper's browser; it never goes to Stripe.
     // The store's own address (9.8 phase 1); an old one after a rename still finds the order.
     success_url: storeUrl(input.storeSlug, `/order/${input.orderId}?paid=1`),
-    cancel_url: storeUrl(input.storeSlug, `/checkout?cancelled=${input.orderId}`),
+    cancel_url: storeUrl(input.storeSlug, `/checkout?cancelled=${input.orderId}${input.offer ? `&offer=${input.offer.offerId}&c=${input.offer.conversationId}` : ""}`),
     expires_at: Math.floor((input.now ?? Date.now()) / 1000) + ORDER_CHECKOUT_LIFETIME_S,
   };
 }

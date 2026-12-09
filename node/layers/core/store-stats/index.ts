@@ -28,7 +28,7 @@ export type StatsOrder = Pick<
   StoreOrder,
   "storeOrderStatus" | "storeOrderPaidAt" | "storeOrderTotalMinor" | "storeOrderRefundedMinor" | "storeOrderCurrency" | "storeOrderLines"
 > &
-  Partial<Pick<StoreOrder, "storeOrderId" | "storeOrderCode" | "storeOrderType">>;
+  Partial<Pick<StoreOrder, "storeOrderOffer" | "storeOrderId" | "storeOrderCode" | "storeOrderType">>;
 
 /** `?days=` as a range, or null when it isn't one of RANGE_DAYS. */
 export function toRangeDays(v: unknown): RangeDays | null {
@@ -197,7 +197,8 @@ export function computeStoreOverview(
     } else if (paid >= prevRangeStart) {
       periods.previous.add(o);
     }
-    if (paid >= bestStart && !fullyRefunded(o)) {
+    // Stage Y: a custom order is one of a kind, not a best seller.
+    if (paid >= bestStart && !fullyRefunded(o) && !o.storeOrderOffer) {
       for (const line of o.storeOrderLines ?? []) {
         const b = best.get(line.itemId) ?? { itemName: line.itemName, quantity: 0, sales: new MoneyBag(), lastPaid: 0 };
         b.quantity += line.quantity;

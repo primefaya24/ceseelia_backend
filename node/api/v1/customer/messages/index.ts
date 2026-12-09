@@ -11,6 +11,7 @@ import { StoreOrder } from "../../../../layers/core/interfaces/store";
 import { getPublicStoreSettings } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { getStoreOverviewRow } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
 import { getOrderById, orderTokenMatches } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
+import { offerViews, opensInquiry } from "../../../../layers/aws/dynamodb/dynamo-entities/offer";
 import { createImageUploads, markImagesKept, parseUploadCount } from "../../../../layers/aws/s3/image-upload";
 import {
   Conversation,
@@ -20,7 +21,6 @@ import {
   MAX_MESSAGE_IMAGES,
   addMessage,
   cleanMessageText,
-  conversationTokenMatches,
   createConversation,
   getConversation,
   isMessageCursor,
@@ -47,11 +47,12 @@ import { log } from "../../../../layers/core/logger";
  * started it, or an email link). A wrong token and an unknown conversation are the same 404
  * CONVERSATION_NOT_FOUND.
  *
- *   POST /customer/messages/start { storeId, name, email, body, website } → 201
+ *   POST /customer/messages/start { storeId, name, email, body, website, custom? } → 201
  *        { conversationId, token, conversation, messages }: Contact us. A live store only; the
  *        shopper gets their link by email. `website` is a honeypot (filled → 200, nothing saved).
+ *        `custom: true` (Stage Y): a custom order request; 409 CUSTOM_ORDERS_OFF.
  *   GET  /customer/messages/thread/:storeId/:conversationId?before=&after=
- *        → { conversation, messages, older } (newest first, 30 a page; `after` polls)
+ *        → { conversation, messages, older, offers? } (newest first, 30 a page; `after` polls)
  *   POST /customer/messages/send { storeId, conversationId, body?, images? } → 201 { conversation, message }
  *        (starts an order's conversation on its first message; paid orders only)
  *   POST /customer/messages/read { storeId, conversationId } → { read: true }
@@ -138,7 +139,7 @@ async function storeNames(storeId: string): Promise<{ storeName: string; storeSl
 type Access = { conversation: Conversation | null; order: StoreOrder | null };
 async function shopperAccess(storeId: string, id: string, token: string): Promise<Access | null> {
   const c = await getConversation(storeId, id);
-  if (c && c.kind === "INQUIRY") return conversationTokenMatches(c, token) ? { conversation: c, order: null } : null;
+  if (c && c.kind === "INQUIRY") return (await opensInquiry(c, token)) ? { conversation: c, order: null } : null;
   // An order's conversation (started or not): the order's token.
   const order = await getOrderById(id);
   if (!order || order.storeId !== storeId || typeof order.storeOrderPaidAt !== "number" || !orderTokenMatches(order, token)) return null;
@@ -154,7 +155,8 @@ function pureStart(req: Request): boolean {
     typeof b.name === "string" &&
     typeof b.email === "string" &&
     typeof b.body === "string" &&
-    (b.website === undefined || typeof b.website === "string")
+    (b.website === undefined || typeof b.website === "string") &&
+    (b.custom === undefined || typeof b.custom === "boolean")
   );
 }
 
@@ -186,7 +188,12 @@ async function startCore(req: Request, res: Response): Promise<void> {
     return;
   }
   try {
-    await getPublicStoreSettings(storeId); // a live, open store (404s otherwise)
+    const settings = await getPublicStoreSettings(storeId); // a live, open store (404s otherwise)
+    const custom = req.body.custom === true;
+    if (custom && settings.general?.customOrders?.enabled !== true) {
+      res.status(409).send({ code: "CUSTOM_ORDERS_OFF", message: "This store isn't taking custom orders right now." });
+      return;
+    }
     if (limited(res, messageLimits.startPerStore, `store:${storeId}`)) return;
     const name = text(req.body.name);
     const { token, hash } = newConversationToken();
@@ -199,6 +206,7 @@ async function startCore(req: Request, res: Response): Promise<void> {
         customerName: name,
         customerEmail: text(req.body.email).toLowerCase(),
         tokenHash: hash,
+        ...(custom ? { custom } : {}),
       },
       { from: "CUSTOMER", authorName: name, body: cleanMessageText(req.body.body), images: [] },
       Date.now()
@@ -255,6 +263,7 @@ async function threadCore(req: Request, res: Response): Promise<void> {
       conversation: shopperConversationView(access.conversation, store),
       messages: page.messages.map(shopperMessageView),
       older: page.older,
+      ...(access.conversation.hasOffers ? { offers: await offerViews(storeId, id) } : {}),
     });
   } catch (e) {
     log.error({ err: e }, "In customer/messages/thread");

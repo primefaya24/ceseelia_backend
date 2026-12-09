@@ -142,7 +142,8 @@ export async function createReview(order: StoreOrder, rating: number, comment: s
     rating,
     comment,
     authorName: reviewAuthorName(order.storeOrderCustomer?.name),
-    items: [...new Set((order.storeOrderLines ?? []).map((l) => l.itemName))].slice(0, 5),
+    // Reviews are public and a custom order's title can be personal ("Cake for Mia's 5th birthday").
+    items: order.storeOrderOffer ? ["Custom order"] : [...new Set((order.storeOrderLines ?? []).map((l) => l.itemName))].slice(0, 5),
     createdAt: now,
     status: "PUBLISHED",
   };

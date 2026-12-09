@@ -12,7 +12,8 @@ import {
   listDueStoreEmails,
   newConversationToken,
 } from "../aws/dynamodb/dynamo-entities/conversation";
-import { inquiryStartedEmail, messageReplyEmail, storeMessageAlertEmail } from "./order-email-templates";
+import { Offer } from "../core/offers";
+import { inquiryStartedEmail, messageReplyEmail, offerEmail, storeMessageAlertEmail } from "./order-email-templates";
 import { send, shopperFrom, storeFor } from "./order-emails";
 import { pushToUser } from "./web-push";
 
@@ -22,7 +23,8 @@ import { pushToUser } from "./web-push";
  *     unread after 30 minutes (the sweep below; Settings can turn it off).
  *   store writes   → an email to the shopper with a fresh private link, once until they've read it.
  *   inquiry starts → the shopper gets their link by email (also proves the address is theirs).
- * Emails carry no message text.
+ *   store sends a price (Stage Y) → always an email, with the price.
+ * Other emails carry no message text.
  */
 const base = () => WEBAPP_URL.replace(/\/$/, "");
 
@@ -49,7 +51,7 @@ export async function notifyStoreOfMessage(c: Conversation, storeName: string): 
   try {
     const members = await listStoreMembers(c.storeId);
     const payload = {
-      title: storeName ? `New message · ${storeName}` : "New message",
+      title: [c.custom && c.messageCount <= 2 ? "Custom order request" : "New message", storeName].filter(Boolean).join(" · "),
       body: `${c.customerName}${c.orderCode ? ` · order #${c.orderCode}` : ""}: ${c.preview}`.slice(0, 160),
       url: `/store/messages/${c.storeId}?c=${c.conversationId}`,
       tag: `convo-${c.conversationId}`,
@@ -73,12 +75,25 @@ export async function notifyShopperOfReply(c: Conversation, now = Date.now()): P
   }
 }
 
+/** Stage Y: a price is always emailed, even with an earlier message still unread. */
+export async function notifyShopperOfOffer(c: Conversation, offer: Offer, now = Date.now()): Promise<void> {
+  try {
+    if (!c.customerEmail || c.status === "BLOCKED") return;
+    await claimCustomerEmail(c.storeId, c.conversationId, now);
+    const store = await storeFor(c.storeId);
+    const link = await shopperConversationLink(c, store.storeSlug);
+    await send(c.customerEmail, shopperFrom(store), offerEmail(store, offer, link));
+  } catch (e) {
+    log.error({ err: e, storeId: c.storeId, conversationId: c.conversationId }, "[messages] offer email failed");
+  }
+}
+
 /** An inquiry was started: the shopper's link, by email. */
 export async function sendInquiryLink(c: Conversation): Promise<void> {
   try {
     const store = await storeFor(c.storeId);
     const link = await shopperConversationLink(c, store.storeSlug);
-    await send(c.customerEmail, shopperFrom(store), inquiryStartedEmail(store, link));
+    await send(c.customerEmail, shopperFrom(store), inquiryStartedEmail(store, link, c.custom));
   } catch (e) {
     log.error({ err: e, storeId: c.storeId, conversationId: c.conversationId }, "[messages] inquiry email failed");
   }

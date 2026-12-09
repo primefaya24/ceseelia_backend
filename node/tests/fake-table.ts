@@ -14,6 +14,7 @@ export function fakeTable(ddb: AwsStub<any, any, any>) {
     if (!c) return true;
     const val = (t: string) => (t.startsWith(":") ? v[t] : read(row, pathOf(t, n)));
     const js = c
+      .replace(/size\(([^)]*)\) = (:\w+)/g, (_m, p, b) => ` ${val(p)?.length === v[b]} `)
       .replace(/([#\w.]+) IN \(([^)]*)\)/g, (_m, a, list) => ` ${JSON.stringify(list.split(",").map((x: string) => val(x.trim())).includes(val(a)))} `)
       .replace(/attribute_(not_)?exists\(([^)]*)\)/g, (_m, not, p) => ` ${(val(p) === undefined) === !!not} `)
       .replace(/([#:\w.]+) (<>|<=|>=|=|<|>) ([#:\w.]+)/g, (_m, a, op, b) => {
@@ -85,7 +86,7 @@ export function fakeTable(ddb: AwsStub<any, any, any>) {
       });
       ddb.on(QueryCommand).callsFake((i) => {
         const v = i.ExpressionAttributeValues;
-        const prefix = v[":prefix"] ?? v[":sk_prefix"] ?? v[":order"];
+        const prefix = v[":prefix"] ?? v[":sk_prefix"] ?? v[":order"] ?? v[":p"];
         const Items = [...rows.values()]
           .filter((r) => r.pk === (v[":pk"] ?? i.ExpressionAttributeValues[":pk"]))
           .filter((r) => (prefix ? r.sk.startsWith(prefix) : true) && (v[":before"] ? r.sk < v[":before"] : true))

@@ -86,10 +86,12 @@ describe("computeStoreOverview (L.6)", () => {
       o(NOW - H, { storeOrderLines: [line("A", 1, 1000, "New name"), line("C", 2, 800)] }),
       o(NOW - H, { storeOrderStatus: "REFUNDED", storeOrderRefundedMinor: 1000, storeOrderLines: [line("B", 50, 1)] }),
       o(NOW - 40 * D, { storeOrderLines: [line("D", 99, 1)] }),
+      o(NOW - H, { storeOrderLines: [line("OFFER", 99, 1)], storeOrderOffer: { offerId: "OFFER", conversationId: "C", note: "" } }),
       ...["E", "F", "G", "H"].map((id) => o(NOW - D, { storeOrderLines: [line(id, 1, 100)] })),
     ];
     const s = computeStoreOverview(orders, NOW, TZ);
     expect(s.bestSellers).toHaveLength(5);
+    expect(s.bestSellers.map((b) => b.itemId)).not.toContain("OFFER"); // Stage Y
     expect(s.bestSellers[0]).toEqual({ itemId: "A", itemName: "New name", quantity: 4, sales: [{ currency: "CAD", minor: 4000 }] });
     expect(s.bestSellers[1].itemId).toBe("C");
     expect(s.bestSellers.map((b) => b.itemId)).not.toContain("D");

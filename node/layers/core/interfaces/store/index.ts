@@ -2,6 +2,7 @@
  * Merchant Join Requests
  */
 
+import { CustomOrderSettings, isCustomOrderSettings } from "../../offers";
 import { GiftCardSettings, isGiftCardSettings } from "../../gift-cards";
 import { HomeTaxSettings, isHomeTaxSettings } from "../../tax/home";
 import { areShippingZonesValid, ShippingZone } from "../../shipping-zones";
@@ -197,6 +198,8 @@ export interface StoreSettings {
     taxReviewed?: boolean;
     /** Stage X. Missing = never set up. Turned off, cards already out there still work. */
     giftCards?: GiftCardSettings;
+    /** Stage Y. Missing = off. */
+    customOrders?: CustomOrderSettings;
   };
 
   // Admin
@@ -703,7 +706,8 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.canadaTax !== undefined && !isObject(g.canadaTax)) ||
     (g.homeTax !== undefined && !isObject(g.homeTax)) ||
     (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean") ||
-    (g.giftCards !== undefined && !isObject(g.giftCards))
+    (g.giftCards !== undefined && !isObject(g.giftCards)) ||
+    (g.customOrders !== undefined && !isObject(g.customOrders))
   ) return false;
 
   if (s.customize !== undefined && !isObject(s.customize)) return false;
@@ -783,6 +787,7 @@ export function isStoreSettingsValid(storeSettings: StoreSettings, storeId: stri
   if (!isInRange(s.general.discountPercent, NUMBER_RANGE.percent)) return false;
   if (!isFulfilmentValid(s)) return false;
   if (s.general.giftCards !== undefined && !isGiftCardSettings(s.general.giftCards)) return false;
+  if (s.general.customOrders !== undefined && !isCustomOrderSettings(s.general.customOrders)) return false;
 
   return isStoreCustomizeValid(s, storeId);
 }
@@ -1442,6 +1447,8 @@ export interface StoreOrder {
   storeOrderRewards?: StoreOrderRewards;
   /** Stage X: taken from the card when the order was created; given back if it was never paid. */
   storeOrderGiftCard?: StoreOrderGiftCard;
+  /** Stage Y: a custom order, paid from a price the store sent in this conversation. Its one line is the offer. */
+  storeOrderOffer?: { offerId: string; conversationId: string; note: string };
   /** 5.5d: the latest dispute on the payment, as Stripe reports it. */
   storeOrderDispute?: { status: string; amountMinor: number; updatedAt: number };
   /** 6.3: the merchant's status changes, oldest first (`by`: the member's userId, or "ADMIN"). */

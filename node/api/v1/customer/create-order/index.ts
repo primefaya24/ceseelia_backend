@@ -24,7 +24,7 @@ import {
   toPublicInventory,
 } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { getStoreOverviewRow } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
-import { cancelPendingOrder, createOrderRecords, GiftCardBalanceError, markOrderPaid, newStatusToken, RewardsBalanceError } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
+import { cancelPendingOrder, createOrderRecords, GiftCardBalanceError, markOrderPaid, newStatusToken, OfferChangedError, RewardsBalanceError } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { findGiftCardByCode, spendGiftCardItems } from "../../../../layers/aws/dynamodb/dynamo-entities/gift-card";
 import { feeOnCharged, giftCardPays } from "../../../../layers/core/gift-cards";
 import { notifyOrderPaid } from "../../../../layers/notifications/order-emails";
@@ -43,7 +43,10 @@ import { PaymentsNotConfiguredError } from "../../../../layers/payments/stripe";
 import { DELIVERY_COUNTRIES } from "../../../../layers/core/shipping-zones/regions";
 import { inUnit } from "../../../../layers/core/local-delivery";
 import { distanceForAddress } from "../../../../layers/core/local-delivery/for-address";
-import { cartLinesWithinLimits, cleanDeliveryAddress, isLinePure } from "../quote";
+import { offerLines, offerStore, withoutFx } from "../../../../layers/core/offers";
+import { claimOfferItem } from "../../../../layers/aws/dynamodb/dynamo-entities/offer";
+import { settleOfferOrder } from "../../../../layers/payments/offer-payment";
+import { cartLinesWithinLimits, cleanDeliveryAddress, isLinePure, isOfferRefPure, shopperOffer } from "../quote";
 import { log } from "../../../../layers/core/logger";
 
 /*
@@ -82,6 +85,9 @@ import { log } from "../../../../layers/core/logger";
  *     rest. When it pays everything there's no Stripe step: the order is paid, `paid: true`, and
  *     `checkoutUrl` is its page. 409 GIFT_CARD_INVALID, GIFT_CARD_CURRENCY, GIFT_CARD_CHANGED
  *     { balanceMinor }.
+ *   - Stage Y `offer` { conversationId, offerId } + X-Conversation-Token: pays a price the store sent in
+ *     that conversation; `lines` are ignored and the currency is the offer's. An earlier unfinished
+ *     checkout for it is closed first. 404 OFFER_NOT_FOUND, 409 OFFER_CLOSED, OFFER_PAYING.
  *   - 503 PAYMENTS_NOT_CONFIGURED · 502 STRIPE_ERROR. 10 orders per IP per 10 minutes → 429.
  */
 export const createOrderLimit = createRateLimiter({ windowMs: 10 * 60_000, max: 10 });
@@ -107,6 +113,7 @@ function pureRequestParams(req: Request): boolean {
     Array.isArray(b.lines) &&
     b.lines.every(isLinePure) &&
     Number.isInteger(b.expectedTotalMinor) &&
+    isOfferRefPure(b.offer) &&
     isObj(c) &&
     isString(c.name) &&
     isString(c.email) &&
@@ -202,6 +209,14 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    // Stage Y: one offer, one payment. An earlier try that wasn't finished is closed (and gives back what it held).
+    const custom = req.body.offer ? await shopperOffer(req, res) : null;
+    if (req.body.offer && !custom) return;
+    if (custom && (await settleOfferOrder(custom.offer)) !== "FREE") {
+      conflict(res, "OFFER_PAYING", "This is already being paid. Check your email for the receipt.");
+      return;
+    }
+
     // L.7: a reward needs a live session for this store, for the checkout email, with the points.
     let spend: { customerId: string; points: number; program: RewardsProgram } | null = null;
     if (req.body.redeemRewards === true) {
@@ -229,12 +244,14 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
 
     // W.4: with local delivery on, the address decides between it (and its fee) and shipping.
     const distance = address ? await distanceForAddress(raw.settings.general, cleanDeliveryAddress(address), ip) : undefined;
-    const quote: Quote = priceLines(
-      toPublicInventory(raw),
-      (req.body.lines as QuoteLineInput[]).map((l) => ({ itemId: l.itemId, quantity: l.quantity, params: l.params ?? [] })),
-      String(req.body.currency).toUpperCase(),
+    const store = toPublicInventory(raw);
+    const priced: Quote = priceLines(
+      custom ? offerStore(store, custom.offer) : store,
+      custom ? offerLines(custom.offer) : (req.body.lines as QuoteLineInput[]).map((l) => ({ itemId: l.itemId, quantity: l.quantity, params: l.params ?? [] })),
+      custom?.offer.currency ?? String(req.body.currency).toUpperCase(),
       { fulfilment, ...(address ? { postalCode: address.postalCode, shipTo: address } : {}), ...(distance ? { distance } : {}), rewards: spend ? discountOf(spend.program) : null }
     );
+    const quote = custom ? withoutFx(priced) : priced;
     if (!quote.ok || quote.error || quote.fulfilment !== fulfilment) {
       conflict(res, "CART_INVALID", quote.error?.message ?? "Some items in your cart can't be ordered.", { quote });
       return;
@@ -296,6 +313,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
               feeMinor,
               customerEmail: email,
               ...(giftMinor > 0 ? { giftCard: { orderCode, amountMinor: giftMinor } } : {}),
+              ...(custom ? { offer: custom.offer } : {}),
               now,
             }),
             stripeAccount,
@@ -354,6 +372,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       storeOrderPricesIncludeTax: quote.pricesIncludeTax,
       storeOrderTotalMinor: quote.totalMinor,
       ...(card ? { storeOrderGiftCard: { giftCardId: card.giftCardId, last4: card.last4 ?? "", amountMinor: giftMinor, refundedMinor: 0 } } : {}),
+      ...(custom ? { storeOrderOffer: { offerId: custom.offer.offerId, conversationId: custom.offer.conversationId, note: custom.offer.note } } : {}),
       ...(quote.fx ? { storeOrderFx: quote.fx } : {}),
       storeOrderCommission: commission,
       storeOrderPlatformFeeMinor: feeMinor,
@@ -365,7 +384,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     await createOrderRecords(
       order,
       spend ? [spendInTransaction(storeId, spend.customerId, spend.points, now)] : [],
-      card ? spendGiftCardItems(card, giftMinor, { orderId, orderCode }, now) : []
+      card ? spendGiftCardItems(card, giftMinor, { orderId, orderCode }, now) : [],
+      custom ? [claimOfferItem(custom.offer, orderId)] : []
     );
     if (chargedMinor === 0) {
       try {
@@ -391,6 +411,10 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     if (sessionId) await expireOrderCheckout(sessionId, stripeAccount);
     if (e instanceof GiftCardBalanceError) {
       conflict(res, "GIFT_CARD_CHANGED", "Your gift card's balance has changed. Please check it before paying.");
+      return;
+    }
+    if (e instanceof OfferChangedError) {
+      conflict(res, "OFFER_PAYING", "This price just changed. Go back to your conversation and try again.");
       return;
     }
     if (e instanceof RewardsBalanceError) {

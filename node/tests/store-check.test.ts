@@ -248,6 +248,19 @@ describe("runSmartStoreValidation (L.2)", () => {
     if (!r.ok) expect(r.reasons).toEqual([`[COUNTERFEIT] Item "Bag" (${id(1)}): 'Gucci 1:1' (Replica.)`]);
   });
 
+  it("a store without items still has its name and custom order text read (Stage Y)", async () => {
+    const seen: string[] = [];
+    fakeClient((req) => {
+      seen.push(JSON.stringify(req));
+      return reply();
+    });
+    const data = store([]);
+    data.settings.general = { ...data.settings.general, customOrders: { enabled: true, intro: "Replica bags on request" } };
+    expect((await runSmartStoreValidation({ storeId: STORE, data })).ok).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("Replica bags on request");
+  });
+
   it("past the deadline: the request is aborted and StoreCheckTimeoutError thrown", async () => {
     let aborted = false;
     fakeClient(

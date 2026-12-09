@@ -32,6 +32,7 @@ export function storeConversationView(c: Conversation) {
     conversationId: c.conversationId,
     storeId: c.storeId,
     kind: c.kind,
+    custom: c.custom === true,
     orderId: c.orderId,
     orderCode: c.orderCode,
     customerName: c.customerName,
@@ -51,7 +52,7 @@ export function storeConversationView(c: Conversation) {
 }
 
 export function storeMessageView(m: ConversationMessage) {
-  return { messageId: m.messageId, from: m.from, authorName: m.authorName, body: m.body, images: m.images, at: m.at, cursor: m.cursor };
+  return { messageId: m.messageId, from: m.from, authorName: m.authorName, body: m.body, images: m.images, ...(m.offerId ? { offerId: m.offerId } : {}), at: m.at, cursor: m.cursor };
 }
 
 /** The shopper's view: no email, no store-side counts or member ids. */
@@ -62,6 +63,7 @@ export function shopperConversationView(c: Conversation, store: { storeName: str
     storeName: store.storeName,
     storeSlug: store.storeSlug,
     kind: c.kind,
+    custom: c.custom === true,
     orderId: c.orderId,
     orderCode: c.orderCode,
     customerName: c.customerName,

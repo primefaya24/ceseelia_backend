@@ -277,18 +277,38 @@ export function rewardsCodeEmail(storeName: string, code: string, minutes: numbe
 const about = (orderCode: string | null) => (orderCode ? ` about order #${orderCode}` : "");
 
 /** The shopper started a conversation from Contact us: their link to it. */
-export function inquiryStartedEmail(store: EmailStore, link: string): RenderedEmail {
+export function inquiryStartedEmail(store: EmailStore, link: string, custom = false): RenderedEmail {
   return {
-    subject: `Your message to ${store.storeName}`,
+    subject: custom ? `Your custom order request to ${store.storeName}` : `Your message to ${store.storeName}`,
     html: layout(
-      "Your message was sent",
+      custom ? "Your request was sent" : "Your message was sent",
       [
-        p(`We've passed your message to <strong>${e(store.storeName)}</strong>. We'll email you when they reply.`),
+        p(`We've passed your ${custom ? "custom order request" : "message"} to <strong>${e(store.storeName)}</strong>. We'll email you when they reply.`),
         p(`You can see the conversation and add to it any time:`),
         button(link, "Open the conversation"),
         p(`<span style="color:#6b7280;font-size:13px">Keep this email: the button is your private link. Don't forward it.</span>`),
       ].join(""),
       `Sent by Ceseelia for ${e(store.storeName)}. If you didn't write to this store, ignore this email.`
+    ),
+  };
+}
+
+/** Stage Y: the store sent a price for a custom order. */
+export function offerEmail(store: EmailStore, offer: { title: string; note: string; amountMinor: number; currency: string; expiresAt: number }, link: string): RenderedEmail {
+  const until = new Date(offer.expiresAt).toLocaleDateString("en-CA", { month: "long", day: "numeric", timeZone: "UTC" });
+  return {
+    subject: `${store.storeName} sent you a price: ${money(offer.amountMinor, offer.currency)}`,
+    html: layout(
+      "Your price is ready",
+      [
+        p(`<strong>${e(store.storeName)}</strong> sent you a price for your order.`),
+        p(`<strong>${e(offer.title)}</strong><br>${money(offer.amountMinor, offer.currency)} ${e(offer.currency)}`),
+        offer.note ? p(e(offer.note).replace(/\n/g, "<br>")) : "",
+        p(`Delivery and tax, if any, are worked out at checkout. You can pay until ${until}.`),
+        button(link, "See it and pay"),
+        p(`<span style="color:#6b7280;font-size:13px">The button is your private link to this conversation. Don't forward it.</span>`),
+      ].join(""),
+      `Sent by Ceseelia for ${e(store.storeName)}. Reply on the conversation page: replies to this email aren't read.`
     ),
   };
 }

@@ -27,8 +27,8 @@ export function goLiveChecklist(data: StoreInventoryData, opts: { chargesEnabled
     step("STORE_NAME", name.length > 0, "Add your store's name in Store info."),
     step(
       "ITEMS",
-      shown > 0,
-      "Add at least one active item, in an active category, with a price in one of your currencies."
+      shown > 0 || data.settings.general?.customOrders?.enabled === true, // Stage Y: custom orders only
+      "Add at least one active item, in an active category, with a price in one of your currencies. Or turn on Custom orders in Settings."
     ),
     step("FULFILMENT", f.taxReviewed && (pickupReady || delivers), fulfilmentHint(f.taxReviewed, pickupReady || delivers, f.pickupEnabled)),
     step("PAYMENTS", opts.chargesEnabled, "Connect Stripe and finish its setup so you can take payments."),

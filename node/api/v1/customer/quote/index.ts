@@ -10,6 +10,10 @@ import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cac
 import { Fulfilment, priceLines, QuoteLineInput } from "../../../../layers/core/pricing";
 import { distanceForAddress } from "../../../../layers/core/local-delivery/for-address";
 import { discountOf, pointsFor, rewardsProgram } from "../../../../layers/core/rewards";
+import { OFFER_CLOSED_TEXT, Offer, offerLines, offerStore, offerView, withoutFx } from "../../../../layers/core/offers";
+import { getOffer, opensInquiry } from "../../../../layers/aws/dynamodb/dynamo-entities/offer";
+import { getOrderById } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
+import { getConversation } from "../../../../layers/aws/dynamodb/dynamo-entities/conversation";
 import { AddressInput } from "../../../../layers/aws/location";
 import { getClientIp, isUlid, resolveCaProvinceFromGeo } from "../../../../layers/core/utils";
 
@@ -29,6 +33,8 @@ import { getClientIp, isUlid, resolveCaProvinceFromGeo } from "../../../../layer
  * hidden categories and currencies the store doesn't offer are never priced. Always 200 with
  * the quote: line problems are in `lines[i].error`, a currency the store doesn't offer is
  * `error: CURRENCY_NOT_OFFERED`, and `ok` is true only when every line can be bought.
+ * `offer` { conversationId, offerId } + X-Conversation-Token (Stage Y): prices that offer instead of
+ * `lines`, and adds it to the answer. 404 OFFER_NOT_FOUND, 409 OFFER_CLOSED (expired, withdrawn, paid).
  *   - 400 for a malformed body (more than 50 lines, oversized params, wrong types).
  *   - The store's 404s (STORE_NOT_FOUND / STORE_UNAVAILABLE).
  *   - 60 quotes per IP per minute (the cart re-quotes on every change) → 429 RATE_LIMITED.
@@ -39,6 +45,27 @@ export default function registerRoute(router: Router): void {
   router.post("/quote", (req: Request, res: Response): void => {
     validateAndExecuteHttpApiRoute(req, res, pureRequestParams, validRequestParams, executeRouteCore, false);
   });
+}
+
+/* Stage Y: which offer a quote or an order is for (shared with create-order). */
+export const isOfferRefPure = (o: unknown) => o === undefined || (typeof o === "object" && o !== null && isUlid((o as Record<string, unknown>).conversationId) && isUlid((o as Record<string, unknown>).offerId));
+
+/* The offer the request names, for the shopper whose token opens its conversation. null: answered already. */
+export async function shopperOffer(req: Request, res: Response): Promise<{ offer: Offer; view: ReturnType<typeof offerView> } | null> {
+  const { conversationId, offerId } = req.body.offer as { conversationId: string; offerId: string };
+  const c = await getConversation(req.body.storeId, conversationId);
+  const open = c && c.kind === "INQUIRY" && c.status === "OPEN" && (await opensInquiry(c, req.header("x-conversation-token") ?? ""));
+  const offer = open ? await getOffer(req.body.storeId, conversationId, offerId) : null;
+  if (!offer) {
+    res.status(404).send({ code: "OFFER_NOT_FOUND", message: "We can't find this price. Open it from the store's email." });
+    return null;
+  }
+  const view = offerView(offer, offer.orderId ? await getOrderById(offer.orderId) : null, Date.now());
+  if (view.state !== "OPEN") {
+    res.status(409).send({ code: "OFFER_CLOSED", message: OFFER_CLOSED_TEXT[view.state], offer: view });
+    return null;
+  }
+  return { offer, view };
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -76,7 +103,8 @@ function pureRequestParams(req: Request): boolean {
     (b.address === undefined || isAddressPure(b.address)) &&
     (b.shipTo === undefined ||
       (typeof b.shipTo === "object" && b.shipTo !== null && isString(b.shipTo.country) && (b.shipTo.region === undefined || isString(b.shipTo.region)))) &&
-    (b.redeemRewards === undefined || typeof b.redeemRewards === "boolean")
+    (b.redeemRewards === undefined || typeof b.redeemRewards === "boolean") &&
+    isOfferRefPure(b.offer)
   );
 }
 
@@ -147,6 +175,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
   try {
     const storeId = String(req.body.storeId);
     await getPublicStoreSettings(storeId); // live and open, else the storefront's 404s
+    const custom = req.body.offer ? await shopperOffer(req, res) : null;
+    if (req.body.offer && !custom) return;
     const raw = await getStoreInventoryData(storeId);
     const store = toPublicInventory(raw);
     const a = req.body.fulfilment === "DELIVERY" ? (req.body.address as AddressInput | undefined) : undefined;
@@ -161,7 +191,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     // L.7: with `redeemRewards`, the price with one reward off (a preview: create-order checks
     // the shopper's session and balance); `rewardsPoints` = what this order would earn.
     const program = rewardsProgram(store.settings);
-    const quote = priceLines(store, lines, String(req.body.currency).toUpperCase(), {
+    const priced = priceLines(custom ? offerStore(store, custom.offer) : store, custom ? offerLines(custom.offer) : lines, custom?.offer.currency ?? String(req.body.currency).toUpperCase(), {
       fulfilment: req.body.fulfilment as Fulfilment | undefined,
       locationProvince: ip ? resolveCaProvinceFromGeo(geoip.lookup(ip)) : null,
       ...(req.body.postalCode?.trim() ? { postalCode: req.body.postalCode.trim().toUpperCase() } : {}),
@@ -169,7 +199,8 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
       ...(to ? { shipTo: { country: to.country, region: to.region, postalCode } } : {}),
       rewards: program && req.body.redeemRewards === true ? discountOf(program) : null,
     });
-    res.send({ ...quote, rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });
+    const quote = custom ? withoutFx(priced) : priced;
+    res.send({ ...quote, ...(custom ? { offer: custom.view } : {}), rewardsPoints: program ? pointsFor(quote.subtotalMinor - quote.discountMinor - quote.rewardsMinor, program.pointsPerUnit) : 0 });
   } catch (e) {
     sendPublicError(res, e);
   }

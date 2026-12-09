@@ -79,14 +79,17 @@ export function orderTokenMatches(order: StoreOrder, token: string): boolean {
 export class RewardsBalanceError extends Error {}
 /** Stage X: the gift card no longer had the money (nothing was written). */
 export class GiftCardBalanceError extends Error {}
+/** Stage Y: the offer was withdrawn or taken by another checkout (nothing was written). */
+export class OfferChangedError extends Error {}
 
-export async function createOrderRecords(order: StoreOrder, extra: TxItem[] = [], giftCard: TxItem[] = []): Promise<void> {
+export async function createOrderRecords(order: StoreOrder, extra: TxItem[] = [], giftCard: TxItem[] = [], offer: TxItem[] = []): Promise<void> {
   const key = orderKey(order.storeId, order.storeOrderCreatedAt, order.storeOrderId);
   try {
-    await sendCreateOrder(order, key, [...extra, ...giftCard]);
+    await sendCreateOrder(order, key, [...extra, ...giftCard, ...offer]);
   } catch (e) {
     const err = e as { name?: string; CancellationReasons?: Array<{ Code?: string }> };
     const failed = (err.CancellationReasons ?? []).findIndex((r) => r?.Code === "ConditionalCheckFailed");
+    if (err.name === "TransactionCanceledException" && offer.length && failed >= 3 + extra.length + giftCard.length) throw new OfferChangedError("Offer changed");
     if (err.name === "TransactionCanceledException" && giftCard.length && failed >= 3 + extra.length) throw new GiftCardBalanceError("Gift card balance changed");
     if (err.name === "TransactionCanceledException" && extra.length && failed >= 3) throw new RewardsBalanceError("Not enough points");
     throw e;
@@ -270,12 +273,14 @@ export async function markOrderPaid(order: StoreOrder, paymentIntentId: string, 
 }
 
 async function recordOrderPaid(order: StoreOrder, paymentIntentId: string, now: number): Promise<MarkPaidResult> {
-  const itemIds = [...new Set(order.storeOrderLines.map((l) => l.itemId))];
+  // Stage Y: a custom order's line isn't an inventory item, so there's no stock to lower.
+  const stockLines = order.storeOrderOffer ? [] : order.storeOrderLines;
+  const itemIds = [...new Set(stockLines.map((l) => l.itemId))];
   const rows = await dynamGetManyItems(
     TABLE,
     itemIds.map((id) => ({ pk: storePk(order.storeId), sk: `${appConstants.DYNAMO_ENTITY_ITEM}#${id}` }))
   );
-  const { updates, missing } = stockUpdates(order.storeId, order.storeOrderLines, rows as unknown as StoreItem[]);
+  const { updates, missing } = stockUpdates(order.storeId, stockLines, rows as unknown as StoreItem[]);
 
   const paid = (shortfall: boolean): TxItem => ({
     Update: {
