@@ -226,6 +226,7 @@ export default function registerRoute(router: Router): void {
 | Custom domains (9.8 phase 2) | `layers/custom-domains` (sweep, steps), `layers/core/custom-domain` (rules), `layers/aws/cloudfront/tenants`, `api/v1/store/domain`, env `CUSTOM_DOMAIN_DISTRIBUTION_ID` / `CUSTOM_DOMAIN_CONNECTION_GROUP_ID` / `CUSTOM_DOMAIN_TARGET` | Coded 2026-11-16, prod after the CloudFormation deploy (§0 G4–G5). A store on a plan CNAMEs `shop.theirbrand.com` → `domains.ceseelia.com`; the API makes a CloudFront tenant with a managed certificate; live domains win in `storeUrl` and pass CORS. Off without the env |
 | Link previews (L.9 / WA 3.6) | `GET /store/public/preview/:slug[/:itemId]` → HTML with Open Graph / Twitter tags | ✅ only for link-preview bots (the webapp's CloudFront function sends them); name, slogan, logo, or a live store's visible item; unknown / suspended → plain Ceseelia, 404; `public, max-age=300` |
 | Public | `GET /store/public/storefront/:slug` → `{storeId, settings, categories, items}` (no auth) | ✅ same body as `get-data-public` (`sendPublicStorefront`); 400 bad slug, 404 `STORE_NOT_FOUND` / `STORE_UNAVAILABLE` (3.1); `Cache-Control: private, no-cache` (3.2; revalidated by ETag every time since QA Q.21) |
+| Preview (AD) | `POST /store/preview-link` `{storeId, renew?}` → `{url, expiresAt}` | ✅ members of a store that isn't live; 24 h, one link at a time; 409 `ALREADY_LIVE` / `STORE_SUSPENDED` |
 | Public | `GET /store/public/item/:storeId/:itemId` → `{storeId, item, category, currencies}` (no auth) | ✅ storefront rules; 404 `ITEM_NOT_FOUND` for missing or hidden (3.3) |
 | Customer | `POST /customer/quote` `{storeId, currency, fulfilment?, lines:[{itemId, quantity, params?}], postalCode?}` (no auth) | ✅ always 200 with `priceLines`' quote (per-line errors, delivery, tax parts in `taxLines`, `ok`); Canadian tax by province when `taxMode: CANADA` (`layers/core/tax/canada.ts`, 4.4); a delivery's province is an estimate from geo-IP, else the store's (`taxRegion.estimated`, QA Q.23), or from `postalCode` (checkout, WA 5.1: the same tax create-order charges); 400 malformed / > 50 lines; 60/IP/min → 429 (4.3, 4.2) |
 | Customer | `POST /customer/contact-store` `{storeId, name, email, message, website}` (no auth) | ✅ SES to the store, customer as Reply-To; honeypot; 5/IP/10 min + 30/store/h → 429; 409 `CONTACT_UNAVAILABLE` (3.4) |
@@ -399,6 +400,8 @@ Full plan in `progress.md` §6a. Key rules:
   (`layers/payments/renewal-reminder.ts`). Only a store with a plan is LIVE; going live and subscribing are one step.
 - Anyone signed in can create a store (DRAFT, plan `NONE`) and build it; its members preview it,
   shoppers see "Coming soon"; only LIVE stores take orders.
+- AD: a private link (header `X-Store-Preview`, `layers/core/http/store-preview`) opens such a store's
+  storefront data and quote only. Never accept it on a route that writes, sends or charges.
   `admin.isStoreLive` becomes `admin.suspended` (admin suspension is separate from DRAFT/LIVE).
 - Go Live re-checks the checklist on the server and calls **`runSmartStoreValidation(storeId)`**
   (AI fraud check of the store's items, built in L.2): a flagged store goes to IN_REVIEW and the

@@ -24,6 +24,7 @@ import route_get_promo_image_upload_urls from './get-promo-image-upload-urls/ind
 import route_update_settings from './update-settings/index';
 import route_update_info from './update-info/index';
 import route_overview from './overview/index';
+import route_preview_link from './preview-link/index';
 dotenv.config();
 
 // User Router
@@ -38,6 +39,7 @@ route_get_promo_image_upload_urls(storeRouter);
 route_update_settings(storeRouter);
 route_update_info(storeRouter);
 route_overview(storeRouter); // L.6 Store Overview
+route_preview_link(storeRouter); // AD: try a store that isn't live
 registerDeliveryRoutes(storeRouter); // W.4
 // Paths
 storeRouter.use("/category", storeCategoryRouter);

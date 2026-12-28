@@ -4,18 +4,21 @@ import geoip from "geoip-lite";
 import { appConstants } from "../../../constants";
 import {
   getPublicStoreInventoryData,
+  getStoreInventoryData,
   StoreNotLiveError,
   StoreRecordNotFoundError,
   StoreUnavailableError,
+  toPublicInventory,
 } from "../../aws/dynamodb/dynamo-entities/store";
 import { StoreCurrency, StoreInventoryData } from "../interfaces/store";
 import { getClientIp, resolveCurrencyFromGeo } from "../utils";
 import { CACHE_CONTROL, setCacheControl } from "./cache";
 import { log } from "../logger";
 import { liveCustomHost } from "../store-url";
+import { previewUntil } from "./store-preview";
 
 /** `ownDomain`: the store's live own domain (9.8 phase 2), for canonical and share links. */
-export type PublicStorefront = StoreInventoryData & { storeId: string; ownDomain?: string };
+export type PublicStorefront = StoreInventoryData & { storeId: string; ownDomain?: string; preview?: { expiresAt: number } };
 
 const ownDomainOf = (slug: string | undefined): { ownDomain?: string } => {
   const host = slug ? liveCustomHost(slug) : null;
@@ -44,7 +47,8 @@ export const storeNotFound = (res: Response): void => {
  * 404 STORE_NOT_FOUND / STORE_UNAVAILABLE; both are 404 because a suspension can be lifted.
  * A store that isn't LIVE yet (P.2) answers 200 with a "Coming soon" body: `settings.storeStatus`
  * is DRAFT or IN_REVIEW, the settings are cut to name, logo and look (`comingSoonSettings`), and
- * there are no categories or items. Members preview the real store through get-data.
+ * there are no categories or items. Members preview the real store through get-data, and anyone with
+ * its private link sees the real store here, with `preview.expiresAt` (Stage AD, `store-preview`).
  */
 export async function sendPublicStorefront(req: Request, res: Response, storeId: string, slug?: string): Promise<void> {
   try {
@@ -59,13 +63,29 @@ export async function sendPublicStorefront(req: Request, res: Response, storeId:
     res.send(body);
   } catch (e) {
     if (e instanceof StoreNotLiveError) {
-      const body: PublicStorefront = { storeId, settings: e.settings, categories: [], items: [] };
       setCacheControl(res, CACHE_CONTROL.none);
-      res.send(body);
+      try {
+        res.send((await previewedStorefront(req, storeId)) ?? { storeId, settings: e.settings, categories: [], items: [] });
+      } catch (err) {
+        sendPublicError(res, err);
+      }
       return;
     }
     sendPublicError(res, e);
   }
+}
+
+/* Stage AD: the whole store that isn't live, for a request with its private link; else null. */
+async function previewedStorefront(req: Request, storeId: string): Promise<PublicStorefront | null> {
+  const expiresAt = await previewUntil(req, storeId);
+  if (expiresAt === null) return null;
+  const data = toPublicInventory(await getStoreInventoryData(storeId));
+  return {
+    storeId,
+    ...data,
+    settings: { ...data.settings, currencies: withShopperCurrency(data.settings.currencies, shopperCurrency(req)) },
+    preview: { expiresAt },
+  };
 }
 
 /* The shopper's currency code from their IP (USD when unknown). */

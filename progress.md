@@ -2094,6 +2094,24 @@ A code from an authenticator app after the password (Cognito's own TOTP; no secr
 - [x] c. `GET /admin/user-mfa/:userId`, `POST …/reset` + `security-emails.ts`. The prod role needs
       `cognito-idp:AdminSetUserMFAPreference` (`iam/`).
 
+## 6l. Stage AD — Try your store before it's live (owner, 2026-12-28)
+
+A private link opens a store that isn't live at its real address, with a working cart and checkout,
+up to the payment.
+
+### AD.0 Decisions (owner, 2026-12-28)
+- The link can be shared. It lasts 24 hours; a new one can be made any time and ends the old one.
+- Also for stores in review and stores whose plan ended. Not for suspended stores.
+- Everyone else still sees "Coming soon". Nothing can be ordered, paid, sent or bought in a preview.
+
+### AD.1 Backend
+- [x] a. `store-preview` row (`STORE#<id> / PREVIEW_LINK`, TTL) and `POST /store/preview-link`
+      (members; 409 `ALREADY_LIVE` / `STORE_SUSPENDED`; 20 new links an hour).
+- [x] b. Header `X-Store-Preview` opens only the storefront data (adds `preview.expiresAt`) and the
+      quote. `assertStoreOpen` is unchanged, so every other shopper route still refuses.
+- [x] c. `tests/store-preview.test.ts`: also proves orders, gift cards and messages are refused with
+      a valid link and write nothing.
+
 ## 7. Stage 5 — Checkout, orders & payments
 
 - [x] 5.1 Decision (2026-11-11): **Stripe Connect, Standard accounts**, direct charges. Recorded
@@ -2593,6 +2611,7 @@ A code from an authenticator app after the password (Cognito's own TOTP; no secr
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Stage AD private preview link (§6l) built and tested on dev. |
 | 2026-12-28 | Email "Add a second lock to your Ceseelia account" (Stage AC) sent to all 4 prod users, wording approved by the owner (`node/scripts/policy-email/messages/2026-12-28-two-step.mjs`). The owner set up two-step verification with a real phone first. |
 | 2026-12-28 | **Prod release** (owner's OK given ahead): Stage AC two-step verification, in order: CloudFormation (MFA optional), webapp, `AdminSetUserMFAPreference` on `CeseeliaServerRole`, backend. API healthy. The password admin sets it up at the next visit to the admin area. |
 | 2026-12-28 | Stage AC two-step verification (§6k) built and tested on dev: real Cognito sign-ins in a browser, phone and desktop. |

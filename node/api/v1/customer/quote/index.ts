@@ -3,8 +3,9 @@ import { Request, Response, Router } from "express";
 import geoip from "geoip-lite";
 import { validateAndExecuteHttpApiRoute } from "../../../../layers/core/http";
 import { MAX_COUNT, MAX_LENGTH } from "../../../../constants/input-limits";
-import { getPublicStoreSettings, getStoreInventoryData, toPublicInventory } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
+import { getStoreInventoryData, toPublicInventory } from "../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { sendPublicError } from "../../../../layers/core/http/public-storefront";
+import { assertStoreOpenOrPreviewed } from "../../../../layers/core/http/store-preview";
 import { createRateLimiter } from "../../../../layers/core/http/rate-limit";
 import { CACHE_CONTROL, setCacheControl } from "../../../../layers/core/http/cache";
 import { Fulfilment, priceLines, QuoteLineInput } from "../../../../layers/core/pricing";
@@ -175,7 +176,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
   }
   try {
     const storeId = String(req.body.storeId);
-    await getPublicStoreSettings(storeId); // live and open, else the storefront's 404s
+    await assertStoreOpenOrPreviewed(req, storeId); // live (or previewed, AD) and open, else the storefront's 404s
     const custom = req.body.offer ? await shopperOffer(req, res) : null;
     if (req.body.offer && !custom) return;
     const raw = await getStoreInventoryData(storeId);
