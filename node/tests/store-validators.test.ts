@@ -105,6 +105,18 @@ describe("taxNumber / emailOrderAlerts (6.5)", () => {
   });
 });
 
+describe("flatStore (show all items in one list)", () => {
+  const base = initStoreSettings();
+  const withFlat = (v: unknown) => ({ ...base, general: { ...base.general, flatStore: v } }) as StoreSettings;
+  it("is optional and boolean", () => {
+    expect(settingsOk(base)).toBe(true);
+    expect(settingsOk(withFlat(true))).toBe(true);
+    expect(settingsOk(withFlat(false))).toBe(true);
+    expect(isStoreSettingsPure(withFlat("yes"))).toBe(false);
+    expect(isStoreSettingsPure(withFlat(1))).toBe(false);
+  });
+});
+
 describe("a. max lengths", () => {
   it.each<[string, (s: any) => void]>([
     ["store name", (s) => (s.storeInfo.storeName = x(MAX_LENGTH.storeName + 1))],

@@ -203,6 +203,12 @@ export interface StoreSettings {
     customOrders?: CustomOrderSettings;
     /** Stage AA: personalisation fields, option prices, making time. Missing = all off. */
     madeToOrder?: MadeToOrderSettings;
+    /**
+     * "Show all items in one list" (2026-12-27): the storefront hides the category menu and the
+     * hashtags and lists every item newest first. Display only; categories and hashtags are kept.
+     * Missing = off.
+     */
+    flatStore?: boolean;
   };
 
   // Admin
@@ -711,7 +717,8 @@ export function isStoreSettingsPure(storeSettings: StoreSettings): boolean {
     (g.taxReviewed !== undefined && typeof g.taxReviewed !== "boolean") ||
     (g.giftCards !== undefined && !isObject(g.giftCards)) ||
     (g.customOrders !== undefined && !isObject(g.customOrders)) ||
-    (g.madeToOrder !== undefined && !isObject(g.madeToOrder))
+    (g.madeToOrder !== undefined && !isObject(g.madeToOrder)) ||
+    (g.flatStore !== undefined && typeof g.flatStore !== "boolean")
   ) return false;
 
   if (s.customize !== undefined && !isObject(s.customize)) return false;

@@ -2516,6 +2516,7 @@ anywhere (editor, storefront, cart, checkout, emails), so other shops see no cha
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | One-list storefront: `general.flatStore` (optional boolean, missing = off) accepted by the settings validator and served as is; display only. Webapp: Settings › Layout switch "Show all items in one list". **Release the backend before the webapp** (an older API rejects the field). |
 | 2026-12-09 | **Prod release** (owner's QA and OK): Stage AA made to order, item details, Store front › Info order (Your own domain last, Save bar at the bottom). Webapp first, then backend; API healthy. |
 | 2026-12-09 | Item details (owner): `storeItemDetails` label/value facts per item (≤ 20, labels ≤ 30, values ≤ 150), cleaned on save, removed when empty, read by the AI store check and its fingerprint. On dev for the owner's QA; not in prod yet. |
 | 2026-12-09 | Stage AA made to order (§6h): personalisation fields (TEXT params, no emoji, flat extra price), option prices, making time with a ship estimate on quotes, orders, emails and the merchant's "Ship by". All behind Settings › Made to order (off by default). On dev for the owner's QA; not in prod yet. |
