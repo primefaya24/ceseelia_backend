@@ -1,6 +1,6 @@
 # Ceseelia Backend — Progress Tracker
 
-_Last reviewed: 2026-11-08 (full codebase read-through) · Last updated: 2026-12-27_
+_Last reviewed: 2026-11-08 (full codebase read-through) · Last updated: 2026-12-28_
 
 This file tracks **what's left to do**. Design notes and conventions are in `CLAUDE.md`. The
 webapp has a matching file at `../ceseelia_webapp/progress.md`.
@@ -2044,6 +2044,35 @@ by category. Display only: categories, hashtags and items are kept, so off = the
 ### OL.3 Later
 - [ ] a. Auto "All items" category for one-list stores with no category (item editor).
 
+## 6j. Stage AB — Tools (owner, 2026-12-28)
+
+Tools the admin uses and shares with accounts by email. The first is the embroidery cost calculator
+(from the owner's HTML version).
+
+### AB.0 Decisions (owner, 2026-12-28)
+- Admins have every tool, and can't see what anyone saves in one: there is no route for it.
+- Shared with a person, not a store. Free for now.
+- An email with no account gets an invite; the tool is theirs from the first `get-my-profile`.
+- "Send them an email" is ticked by default.
+- Removing access hides the numbers straight away and keeps them; sharing again brings them back.
+  They're deleted with the account.
+
+### AB.1 Backend
+- [x] a. `layers/tools/registry.ts` (ids and names), `dynamo-entities/tool-access`, `tool-emails.ts`.
+- [x] b. `/user/tools`, `/user/tools/:toolId/data` (rev check: 409 `DATA_CHANGED`), `/admin/tools…`.
+- [x] c. `get-my-profile` claims invites and returns `tools`; `delete-user` clears each tool's list.
+
+### AB.2 Webapp
+- [x] a. `core/constants/tools.constants.ts` (one entry per tool), `ToolsService`, `ToolDataStore`
+      (autosave, one request at a time, asks when another tab or device saved since).
+- [x] b. Tools page (`/admin/tools`, `/merchant/tools`), Share panel, menu item (merchants only with
+      a tool); the side menu closes up on short windows and scrolls when it has to.
+- [x] c. Embroidery cost calculator: scenarios on a base, Edit / Compare, several values at once,
+      saved designs, undo, download and import (also reads the HTML version's export).
+
+### AB.3 Later
+- [ ] a. Privacy policy line about tools (owner to approve the wording first).
+
 ## 7. Stage 5 — Checkout, orders & payments
 
 - [x] 5.1 Decision (2026-11-11): **Stripe Connect, Standard accounts**, direct charges. Recorded
@@ -2543,6 +2572,7 @@ by category. Display only: categories, hashtags and items are kept, so off = the
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Stage AB tools (§6j): share a tool with an account or invite an email, each person's own saved numbers with a version check, `tools` on the profile. |
 | 2026-12-27 | **Prod release** (owner's OK): one-list storefront (`general.flatStore`) and the categorised view's promo image loading fix. Backend first (deploy healthy), then webapp. |
 | 2026-12-27 | One-list storefront: `general.flatStore` (optional boolean, missing = off) accepted by the settings validator and served as is; display only. Webapp: Settings › Layout switch "Show all items in one list". **Release the backend before the webapp** (an older API rejects the field). |
 | 2026-12-09 | **Prod release** (owner's QA and OK): Stage AA made to order, item details, Store front › Info order (Your own domain last, Save bar at the bottom). Webapp first, then backend; API healthy. |

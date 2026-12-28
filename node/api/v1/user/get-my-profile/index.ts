@@ -13,6 +13,8 @@ import {
 } from '../../../../layers/aws/dynamodb/dynamo-entities/user';
 import {getCognitoUserAttributes} from "../../../../layers/aws/cognito";
 import {claimStoreInvites, listUserStores} from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
+import {claimToolInvites, listUserToolIds} from "../../../../layers/aws/dynamodb/dynamo-entities/tool-access";
+import {TOOL_IDS} from "../../../../layers/tools/registry";
 import {sendUserLookupError} from "../user-errors";
 import { log } from "../../../../layers/core/logger";
 dotenv.config();
@@ -88,6 +90,14 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
             await claimStoreInvites(userId, profile.info["userEmailAddress"]);
         } catch (e) {
             log.error({ err: e }, "In get-my-profile: claiming store invites failed");
+        }
+        // AB: the same for tools shared with this email, then the tools they have (the menu's Tools
+        // item). Tools are an extra, so a failure here never holds up signing in.
+        try {
+            await claimToolInvites(userId, profile.info["userEmailAddress"]);
+            profile.tools = isAdmin ? TOOL_IDS : await listUserToolIds(userId);
+        } catch (e) {
+            log.error({ err: e }, "In get-my-profile: tools failed");
         }
         // W.1: last seen, for Admin › Users. Best effort, and never waited for.
         recordLastSeen(userId).catch((e) => log.error({ err: e }, "In get-my-profile: last seen failed"));

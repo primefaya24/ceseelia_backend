@@ -30,5 +30,7 @@ route_push_unsubscribe(userRouter);
 route_push_test(userRouter);
 import route_support from './support/index';
 route_support(userRouter);
+import route_tools from './tools/index';
+route_tools(userRouter); // AB
 // Export Router
 export default userRouter;

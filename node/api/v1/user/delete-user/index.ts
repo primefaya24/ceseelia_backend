@@ -17,6 +17,7 @@ import {
   userStoreIds,
 } from "../../../../layers/aws/dynamodb/dynamo-entities/membership";
 import { deleteUserTickets } from "../../../../layers/aws/dynamodb/dynamo-entities/support-ticket";
+import { removeUserFromTools } from "../../../../layers/aws/dynamodb/dynamo-entities/tool-access";
 import { deleteSignUpSource } from "../../../../layers/aws/dynamodb/dynamo-entities/sign-up-source";
 import { storeOrdersState } from "../../../../layers/aws/dynamodb/dynamo-entities/order";
 import { deleteOwnerRecord, keepOwnerRecord, pastStoreIds } from "../../../../layers/aws/dynamodb/dynamo-entities/owner-record";
@@ -30,7 +31,8 @@ import { sendUserLookupError } from "../user-errors";
  *      can never lose its last admin by a click), and anyone who is the only member of a store
  *      (409 ONLY_MEMBER: the store would be left with nobody; they ask support to close it);
  *   2. leaves their store (other members keep it), deletes their support tickets and messages,
- *      and where their sign-up came from (V.1);
+ *      where their sign-up came from (V.1), and their place on each tool's list (AB; the numbers
+ *      they saved in a tool are USER# rows, so step 4 deletes them);
  *   3. deletes their Cognito logins (every sign-in method);
  *   4. deletes every USER# row last.
  * Logins go before the rows so a failure part way can be retried: the rows still say which
@@ -101,6 +103,7 @@ async function executeRouteCore(_req: Request, res: Response): Promise<void> {
     }
     const tickets = await deleteUserTickets(userId);
     await deleteSignUpSource(userId);
+    await removeUserFromTools(userId);
     await deleteUser(logins);
     const rows = await deleteUserRows(userId);
     log.info({ userId, stores: storeIds.length, tickets, rows, logins: logins.length }, "Account deleted");

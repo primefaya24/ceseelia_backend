@@ -38,6 +38,9 @@ function tableWith({
   inviteRows = [] as any[],
 } = {}) {
   ddb.on(QueryCommand).callsFake((input) => {
+    // AB: tools shared with the email, and the user's tools: none here
+    const v = input.ExpressionAttributeValues ?? {};
+    if (String(v[":pk"]).startsWith("TOOL_INVITE#") || v[":sk_prefix"] === "TOOL#") return { Items: [] };
     if (input.IndexName === "CognitoIdentifierGSI") return { Items: cognitoRows };
     if (input.IndexName === "UserEmailGSI") return { Items: emailRows };
     if (String(input.ExpressionAttributeValues[":pk"]).startsWith("INVITE#")) return { Items: inviteRows }; // 1.4c

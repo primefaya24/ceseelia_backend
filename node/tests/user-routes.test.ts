@@ -27,6 +27,12 @@ vi.mock("../layers/aws/dynamodb/dynamo-entities/sign-up-source", () => ({
   listSignUpSources: vi.fn(async () => []),
 }));
 
+vi.mock("../layers/aws/dynamodb/dynamo-entities/tool-access", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  removeUserFromTools: vi.fn(async () => undefined),
+  claimToolInvites: vi.fn(async () => undefined),
+  listUserToolIds: vi.fn(async () => []),
+}));
 vi.mock("../layers/aws/dynamodb/dynamo-entities/membership", () => ({
   listUserStores: vi.fn(async () => []),
   claimStoreInvites: vi.fn(async () => []),
@@ -52,6 +58,7 @@ import { deleteUser, verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { deleteUserRows, updateUserLocale, updateUserProfile } from "../layers/aws/dynamodb/dynamo-entities/user";
 import { listStoreMemberIds, removeStoreMember, userStoreIds } from "../layers/aws/dynamodb/dynamo-entities/membership";
 import { deleteUserTickets } from "../layers/aws/dynamodb/dynamo-entities/support-ticket";
+import { removeUserFromTools } from "../layers/aws/dynamodb/dynamo-entities/tool-access";
 import { deleteSignUpSource } from "../layers/aws/dynamodb/dynamo-entities/sign-up-source";
 import { deleteAccountLimit } from "../api/v1/user/delete-user";
 import { createApp } from "../app";
@@ -138,6 +145,7 @@ describe("delete-user (L.9)", () => {
     expect(removeStoreMember).toHaveBeenCalledWith("S1", "USER1");
     expect(order).toEqual(["member", "tickets", "cognito", "rows"]);
     expect(deleteSignUpSource).toHaveBeenCalledWith("USER1");
+    expect(removeUserFromTools).toHaveBeenCalledWith("USER1");
   });
 
   it("W.2: a store with paid orders keeps a record, written before they leave; one without doesn't", async () => {

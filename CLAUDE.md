@@ -155,6 +155,9 @@ export default function registerRoute(router: Router): void {
   | Domains list (sweep) | `APP_DOMAIN` | `STORE#<storeId>` (`host`, `status`) |
   | Tenant clean-up queue | `APP_DOMAIN_CLEANUP` | `<tenantId>` (`certificateArn`; removed domains' CloudFront tenants) |
   | Invite by email (reverse) | `INVITE#<email>` | `STORE#<storeId>` (found and claimed on that user's first `get-my-profile`) |
+  | Tool access (Stage AB) | `TOOL#<toolId>` | `USER#<userId>` (who has it), `INVITE#<email>` (no account yet); `dynamo-entities/tool-access` |
+  | Tool access (reverse) | `USER#<userId>` | `TOOL#<toolId>`; for invites `TOOL_INVITE#<email>` / `TOOL#<toolId>` (not under `INVITE#`, which is store invites only) |
+  | Tool numbers | `USER#<userId>` | `TOOL_DATA#<toolId>` (`toolData` JSON text, `toolDataRev`; that person's only, no admin route) |
   | Order (5.3) | `STORE#<storeId>` | `ORDER#<createdAt>#<orderId>` (`StoreOrder`; written with its pointer by create-order) |
   | Order pointer | `ORDER#<orderId>` | `ORDER` (`storeId`, `orderSk`: find an order by id; never changes) |
   | Order code counter (UX-B) | `STORE#<storeId>` | `ORDER_CODE` (`prefix`, `n`: the store's last order number; first order 1001; `dynamo-entities/order-code`) |
@@ -232,6 +235,8 @@ export default function registerRoute(router: Router): void {
 | User | `PUT /user/update-profile` `{userFirstName, userLastName}` (trimmed, 1–50 chars), `PUT /user/update-fcm-token` | ✅ |
 | User | `POST /user/sign-up-source` | ✅ V.1: which campaign a new account (≤ 7 days) came from, once; shown in Admin › Users (`sources` in `get-users`) |
 | User | `DELETE /user/delete-user` `{ confirm: "DELETE" }` | ✅ L.9: not admins, not the only member of a store; memberships, tickets, Cognito logins, then USER# rows; 3 an hour. W.2: a store with paid orders keeps the creator's and ADMINs' owner record |
+| User | `GET /user/tools`, `GET`/`PUT /user/tools/:toolId/data` `{data, rev}` | ✅ AB: their tools (admins: all) and own saved numbers; 403 `TOOL_ACCESS_DENIED`, 409 `DATA_CHANGED`; ≤ 90,000 bytes, 90 saves a minute |
+| Admin | `GET /admin/tools`, `GET /admin/tools/:toolId/access`, `POST …/share` `{email, notify}`, `DELETE …/people/:userId`, `DELETE …/invites/:email` | ✅ AB: counts, who has a tool, share or invite (409 `ALREADY_SHARED`), take back. A new tool goes in `layers/tools/registry.ts` and the webapp's `tools.constants.ts` |
 | Merchant | `POST /merchant/create-store` `{storeName, storeSlug}` (any signed-in user, P.3) | ✅ draft with no plan (`NONE`) + the caller as ADMIN in one transaction; 404 `PROFILE_NOT_FOUND`, 403 `ACCOUNT_DEACTIVATED`, 409 `SLUG_TAKEN` / `ALREADY_IN_A_STORE` (one store per account, any role, P.11; replaced the 5-draft cap), 5/account/hour → 429 |
 | Category order | `POST /store/category/reorder` `{storeId, categoryIds}` (store members) | ✅ every category once, in the new order → `storeCategoryOrder` 0…n-1; 409 `CATEGORIES_CHANGED` if the list doesn't match. The old `storeCategoriyPriority` is no longer written (accepted from old clients) |
 | Merchant (T.3) | `GET /merchant/suggested-currency` → `{currencyCode}` (signed-in) | ✅ the caller's location's currency (CA CAD, US USD, AU AUD, else USD); `create-store` and the admin's `/store/create` take an optional `currencyCode` (missing = the same rule) |
