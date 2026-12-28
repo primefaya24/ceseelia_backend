@@ -2516,6 +2516,7 @@ anywhere (editor, storefront, cart, checkout, emails), so other shops see no cha
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | **Prod release** (owner's OK): one-list storefront (`general.flatStore`) and the categorised view's promo image loading fix. Backend first (deploy healthy), then webapp. |
 | 2026-12-27 | One-list storefront: `general.flatStore` (optional boolean, missing = off) accepted by the settings validator and served as is; display only. Webapp: Settings › Layout switch "Show all items in one list". **Release the backend before the webapp** (an older API rejects the field). |
 | 2026-12-09 | **Prod release** (owner's QA and OK): Stage AA made to order, item details, Store front › Info order (Your own domain last, Save bar at the bottom). Webapp first, then backend; API healthy. |
 | 2026-12-09 | Item details (owner): `storeItemDetails` label/value facts per item (≤ 20, labels ≤ 30, values ≤ 150), cleaned on save, removed when empty, read by the AI store check and its fingerprint. On dev for the owner's QA; not in prod yet. |
