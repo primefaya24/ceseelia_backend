@@ -2073,7 +2073,7 @@ Tools the admin uses and shares with accounts by email. The first is the embroid
 ### AB.3 Later
 - [ ] a. Privacy policy line about tools (owner to approve the wording first).
 
-## 6k. Stage AC — Two-step verification (owner, 2026-12-28)
+## 6k. Stage AC — Two-step verification (owner, 2026-12-28) ✅ in prod 2026-12-28
 
 A code from an authenticator app after the password (Cognito's own TOTP; no secrets stored by us).
 
@@ -2593,6 +2593,7 @@ A code from an authenticator app after the password (Cognito's own TOTP; no secr
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | **Prod release** (owner's OK given ahead): Stage AC two-step verification, in order: CloudFormation (MFA optional), webapp, `AdminSetUserMFAPreference` on `CeseeliaServerRole`, backend. API healthy. The password admin sets it up at the next visit to the admin area. |
 | 2026-12-28 | Stage AC two-step verification (§6k) built and tested on dev: real Cognito sign-ins in a browser, phone and desktop. |
 | 2026-12-28 | **Prod release** (owner's OK): Stage AB tools. Backend first (deploy healthy), then webapp. |
 | 2026-12-28 | Stage AB tools (§6j): share a tool with an account or invite an email, each person's own saved numbers with a version check, `tools` on the profile. |
