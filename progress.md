@@ -2044,7 +2044,7 @@ by category. Display only: categories, hashtags and items are kept, so off = the
 ### OL.3 Later
 - [ ] a. Auto "All items" category for one-list stores with no category (item editor).
 
-## 6j. Stage AB — Tools (owner, 2026-12-28)
+## 6j. Stage AB — Tools (owner, 2026-12-28) ✅ in prod 2026-12-28
 
 Tools the admin uses and shares with accounts by email. The first is the embroidery cost calculator
 (from the owner's HTML version).
@@ -2572,6 +2572,7 @@ Tools the admin uses and shares with accounts by email. The first is the embroid
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | **Prod release** (owner's OK): Stage AB tools. Backend first (deploy healthy), then webapp. |
 | 2026-12-28 | Stage AB tools (§6j): share a tool with an account or invite an email, each person's own saved numbers with a version check, `tools` on the profile. |
 | 2026-12-27 | **Prod release** (owner's OK): one-list storefront (`general.flatStore`) and the categorised view's promo image loading fix. Backend first (deploy healthy), then webapp. |
 | 2026-12-27 | One-list storefront: `general.flatStore` (optional boolean, missing = off) accepted by the settings validator and served as is; display only. Webapp: Settings › Layout switch "Show all items in one list". **Release the backend before the webapp** (an older API rejects the field). |
