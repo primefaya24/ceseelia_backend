@@ -1,6 +1,6 @@
 # Ceseelia Backend — Progress Tracker
 
-_Last reviewed: 2026-11-08 (full codebase read-through) · Last updated: 2026-11-15_
+_Last reviewed: 2026-11-08 (full codebase read-through) · Last updated: 2026-12-27_
 
 This file tracks **what's left to do**. Design notes and conventions are in `CLAUDE.md`. The
 webapp has a matching file at `../ceseelia_webapp/progress.md`.
@@ -2016,6 +2016,33 @@ anywhere (editor, storefront, cart, checkout, emails), so other shops see no cha
 - [x] AA.3 Dev deploy; owner QA; prod only with the owner's OK.
 
 ---
+
+## 6i. One-list storefront (owner, 2026-12-27) ✅ in prod 2026-12-27
+
+New stores with an item or two in each of several categories look empty. A store setting shows
+every item in one list instead; the merchant turns it off once there are enough items to browse
+by category. Display only: categories, hashtags and items are kept, so off = the old storefront.
+
+### OL.0 Decisions (owner, 2026-12-27)
+- Switch "Show all items in one list" in Store front › Settings › Layout settings,
+  `general.flatStore` (missing = off).
+- On: no category menu, no hashtag chips; every item once, newest first (item ULIDs, so editing
+  doesn't move an item), sold-out last; 12 per Load more; a promo image after every 6 items (≤ 3).
+- Custom orders: the "Ask for a custom order" link under the list; "← All items" on its page.
+- Items still need a category. Later (OL.3): a hidden "All items" category made by the item
+  editor when a one-list store has none.
+
+### OL.1 Backend
+- [x] a. `flatStore?: boolean` on `general`, checked in `isStoreSettingsPure`; tests.
+
+### OL.2 Webapp
+- [x] a. Settings switch, interface field.
+- [x] b. t0: `buildFlatStorefrontItems`, one grid, grid promo slots (`promoEvery` / `promoSlots` /
+      `promoSlot`), "← All items"; specs (on, off, missing).
+- [x] c. Categorised view: promo image `k` read loading state `k + 1`; fixed, spec.
+
+### OL.3 Later
+- [ ] a. Auto "All items" category for one-list stores with no category (item editor).
 
 ## 7. Stage 5 — Checkout, orders & payments
 
