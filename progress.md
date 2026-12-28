@@ -2593,6 +2593,7 @@ A code from an authenticator app after the password (Cognito's own TOTP; no secr
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Email "Add a second lock to your Ceseelia account" (Stage AC) sent to all 4 prod users, wording approved by the owner (`node/scripts/policy-email/messages/2026-12-28-two-step.mjs`). The owner set up two-step verification with a real phone first. |
 | 2026-12-28 | **Prod release** (owner's OK given ahead): Stage AC two-step verification, in order: CloudFormation (MFA optional), webapp, `AdminSetUserMFAPreference` on `CeseeliaServerRole`, backend. API healthy. The password admin sets it up at the next visit to the admin area. |
 | 2026-12-28 | Stage AC two-step verification (§6k) built and tested on dev: real Cognito sign-ins in a browser, phone and desktop. |
 | 2026-12-28 | **Prod release** (owner's OK): Stage AB tools. Backend first (deploy healthy), then webapp. |
