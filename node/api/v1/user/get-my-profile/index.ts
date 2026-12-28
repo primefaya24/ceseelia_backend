@@ -16,6 +16,7 @@ import {claimStoreInvites, listUserStores} from "../../../../layers/aws/dynamodb
 import {claimToolInvites, listUserToolIds} from "../../../../layers/aws/dynamodb/dynamo-entities/tool-access";
 import {TOOL_IDS} from "../../../../layers/tools/registry";
 import {sendUserLookupError} from "../user-errors";
+import { adminMfaOk } from "../../../../layers/core/admin-mfa";
 import { log } from "../../../../layers/core/logger";
 dotenv.config();
 
@@ -64,7 +65,8 @@ function validRequestParams(req: Request): boolean {
 async function executeRouteCore(req: Request, res: Response): Promise<void> {
     try {
         // Extract data
-        const { cognitoId, isAdmin } = getAuth(res);
+        const auth = getAuth(res);
+        const { cognitoId, isAdmin } = auth;
         const userPreferredLocale = req.params.userPreferredLocale;
 
         // Get user UUID. The OnUserRegister Lambda normally created the rows at sign-up; if its write
@@ -84,6 +86,15 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
             throw new ProfileNotFoundError();
         }
         profile.info["userIsAdmin"] = isAdmin;
+        // AC: an admin without two-step verification is sent to set it up. Only a hint for the
+        // webapp: every admin route checks for itself, so a failed lookup mustn't block sign-in.
+        if (isAdmin) {
+            try {
+                profile.adminMfaRequired = !(await adminMfaOk(auth));
+            } catch (e) {
+                log.error({ err: e }, "In get-my-profile: two-step lookup failed");
+            }
+        }
         // Pending store invites for this (verified) email become memberships (progress.md 1.4c).
         // A failure here mustn't block sign-in; the next profile load retries.
         try {

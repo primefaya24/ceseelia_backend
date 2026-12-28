@@ -25,6 +25,7 @@ import route_decide_message_report from './decide-message-report/index';
 import route_get_users from './get-users/index';
 import route_reset_sign_up_steps from './reset-sign-up-steps/index';
 import route_tools from './tools/index';
+import route_user_mfa from './user-mfa/index';
 dotenv.config();
 
 // User Router
@@ -55,5 +56,6 @@ route_decide_message_report(adminRouter);
 route_get_users(adminRouter);
 route_reset_sign_up_steps(adminRouter); // W.1
 route_tools(adminRouter); // AB
+route_user_mfa(adminRouter); // AC
 // Export Router
 export default adminRouter;

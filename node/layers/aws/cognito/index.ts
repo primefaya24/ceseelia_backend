@@ -15,6 +15,7 @@ import {
     ForgotPasswordCommandInput, ConfirmForgotPasswordCommand, ConfirmForgotPasswordCommandInput,
     AdminDeleteUserCommand,
     AdminGetUserCommand,
+    AdminSetUserMFAPreferenceCommand,
     GetUserCommand,
     ListUsersCommand,
     ListUsersInGroupCommand,
@@ -310,6 +311,39 @@ export async function getCognitoUserAttributes(
         }
         throw e;
     }
+}
+
+/*
+* AC: whether a login has two-step verification (authenticator app) on. The setting lives only in
+* the user pool; false for a login that doesn't exist. Google logins never have it: Google does its own.
+*/
+export async function loginHasMfa(
+    sub: string,
+    userPoolId: string = COGNITO_USER_POOL_ID
+): Promise<boolean> {
+    try {
+        const res = await cognitoClient.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: sub }));
+        return (res.UserMFASettingList ?? []).includes("SOFTWARE_TOKEN_MFA");
+    } catch (e) {
+        if ((e as { name?: string })?.name === "UserNotFoundException") {
+            return false;
+        }
+        throw e;
+    }
+}
+
+/* AC: turns a login's two-step verification off (a lost phone), so the password alone signs in. */
+export async function turnOffLoginMfa(
+    sub: string,
+    userPoolId: string = COGNITO_USER_POOL_ID
+): Promise<void> {
+    await cognitoClient.send(
+        new AdminSetUserMFAPreferenceCommand({
+            UserPoolId: userPoolId,
+            Username: sub,
+            SoftwareTokenMfaSettings: { Enabled: false, PreferredMfa: false },
+        })
+    );
 }
 
 /* W.1: a login in the user pool, as Admin › Users reads it. */

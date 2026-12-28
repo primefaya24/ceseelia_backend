@@ -2073,6 +2073,27 @@ Tools the admin uses and shares with accounts by email. The first is the embroid
 ### AB.3 Later
 - [ ] a. Privacy policy line about tools (owner to approve the wording first).
 
+## 6k. Stage AC — Two-step verification (owner, 2026-12-28)
+
+A code from an authenticator app after the password (Cognito's own TOTP; no secrets stored by us).
+
+### AC.0 Decisions (owner, 2026-12-28)
+- Optional for merchants, required for admins who sign in with a password.
+- Google logins aren't asked: Google does its own second step (Cognito can't add one).
+- Lost phone: they email support, an admin checks it's them and resets it in Admin › Users; they get
+  an email. No backup codes.
+
+### AC.1 CloudFormation
+- [x] a. User pool MFA `OPTIONAL`, authenticator app only; 10 minutes to type the code (was 3).
+
+### AC.2 Backend
+- [x] a. `layers/core/admin-mfa`: admin routes, and stores an admin isn't a member of, answer 403
+      `ADMIN_MFA_REQUIRED` until it's on. "On" is remembered 5 minutes, "off" never; a failed lookup
+      never lets anyone in.
+- [x] b. `get-my-profile` sends admins `adminMfaRequired`.
+- [x] c. `GET /admin/user-mfa/:userId`, `POST …/reset` + `security-emails.ts`. The prod role needs
+      `cognito-idp:AdminSetUserMFAPreference` (`iam/`).
+
 ## 7. Stage 5 — Checkout, orders & payments
 
 - [x] 5.1 Decision (2026-11-11): **Stripe Connect, Standard accounts**, direct charges. Recorded
@@ -2572,6 +2593,7 @@ Tools the admin uses and shares with accounts by email. The first is the embroid
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | Stage AC two-step verification (§6k) built and tested on dev: real Cognito sign-ins in a browser, phone and desktop. |
 | 2026-12-28 | **Prod release** (owner's OK): Stage AB tools. Backend first (deploy healthy), then webapp. |
 | 2026-12-28 | Stage AB tools (§6j): share a tool with an account or invite an email, each person's own saved numbers with a version check, `tools` on the profile. |
 | 2026-12-27 | **Prod release** (owner's OK): one-list storefront (`general.flatStore`) and the categorised view's promo image loading fix. Backend first (deploy healthy), then webapp. |

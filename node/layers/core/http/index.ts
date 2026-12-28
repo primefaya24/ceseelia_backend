@@ -7,6 +7,7 @@ import { COGNITO_USER_POOL_ID, IN_DEV } from "../../../config";
 import { isUlid } from "../utils";
 import { findUserIdByCognitoId, UserDeactivatedError } from "../../aws/dynamodb/dynamo-entities/user";
 import { getMembership, StoreRole } from "../../aws/dynamodb/dynamo-entities/membership";
+import { ADMIN_MFA_REQUIRED, adminMfaOk } from "../admin-mfa";
 import { log } from "../logger";
 
 type RouteCheck = (req: Request) => boolean;
@@ -84,7 +85,22 @@ export function getAuth(res: Response): AuthContext {
 }
 
 /*
-* Store-access check. Admins always pass. Anyone else needs a membership of `storeId` with at
+* AC: an admin's powers need two-step verification on their login (`layers/core/admin-mfa`).
+* Sends the 403 and returns false when it isn't set up; the webapp then opens the setup page.
+*/
+async function assertAdminMfa(res: Response): Promise<boolean> {
+    if (await adminMfaOk(getAuth(res))) {
+        return true;
+    }
+    res.status(appConstants.HTTP_STATUS_CODE_FORBIDDEN).send({
+        message: "Set up two-step verification to use the admin area.",
+        code: ADMIN_MFA_REQUIRED,
+    });
+    return false;
+}
+
+/*
+* Store-access check. Admins always pass (with two-step verification on). Anyone else needs a membership of `storeId` with at
 * least `role`; the role is kept in `res.locals.auth`. Sends the response and returns false when
 * access is refused: 400 for a malformed store id, 403 when not a member or deactivated.
 */
@@ -99,7 +115,7 @@ export async function assertStoreAccess(
         return false;
     }
     if (auth.isAdmin) {
-        return true;
+        return assertAdminMfa(res);
     }
     let userId: string | null;
     try {
@@ -164,6 +180,9 @@ export async function validateAndExecuteHttpApiRoute(
 
             if (access === true && !getAuth(res).isAdmin) {
                 res.status(appConstants.HTTP_STATUS_CODE_FORBIDDEN).send({message: appConstants.HTTP_ERROR_MSG_ACCESS_RESTRICTED});
+                return;
+            }
+            if (access === true && !(await assertAdminMfa(res))) {
                 return;
             }
             if (typeof access === "object") {

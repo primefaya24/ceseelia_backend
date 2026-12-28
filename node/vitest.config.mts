@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["tests/setup.ts"],
     env: {
       STAGE: "dev",
       // Tests must never reach real AWS. Fake credentials plus an endpoint on a closed local

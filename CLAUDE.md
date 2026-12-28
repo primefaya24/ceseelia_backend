@@ -127,6 +127,9 @@ export default function registerRoute(router: Router): void {
   puts the verified identity in `res.locals.auth`; routes read it with `getAuth(res)`
   (`{cognitoId, groups, isAdmin}`, admin = group `Admins`). Never read identity from `req.body`:
   the wrapper strips the old `cognito_id` / `is_user_admin` keys from every body.
+- AC: an admin's powers also need two-step verification on their login (`layers/core/admin-mfa`, in the
+  same wrapper): 403 `ADMIN_MFA_REQUIRED` until then. Google logins pass. `tests/setup.ts` turns the
+  rule off for every other test file.
 - IDs in paths and bodies are checked with `isUlid`. Value limits live in
   `constants/input-limits.ts` (same numbers as the webapp's `input-limits.constants.ts`).
 - The Express app is built in `app.ts` (`createApp()`, used by tests); `index.ts` only listens.
@@ -234,6 +237,7 @@ export default function registerRoute(router: Router): void {
 | User | `GET /user/get-my-profile[/:locale]` | ✅ profile + `stores` (memberships); creates missing user rows from the user pool; 404 `PROFILE_NOT_FOUND`, 403 `ACCOUNT_DEACTIVATED`; W.1: saves `userLastSeenAt` (at most hourly, never returned here) |
 | User | `PUT /user/update-profile` `{userFirstName, userLastName}` (trimmed, 1–50 chars), `PUT /user/update-fcm-token` | ✅ |
 | User | `POST /user/sign-up-source` | ✅ V.1: which campaign a new account (≤ 7 days) came from, once; shown in Admin › Users (`sources` in `get-users`) |
+| Admin | `GET /admin/user-mfa/:userId`, `POST /admin/user-mfa/:userId/reset` | ✅ AC: two-step verification of their password login, and Reset for a lost phone (emails them) |
 | User | `DELETE /user/delete-user` `{ confirm: "DELETE" }` | ✅ L.9: not admins, not the only member of a store; memberships, tickets, Cognito logins, then USER# rows; 3 an hour. W.2: a store with paid orders keeps the creator's and ADMINs' owner record |
 | User | `GET /user/tools`, `GET`/`PUT /user/tools/:toolId/data` `{data, rev}` | ✅ AB: their tools (admins: all) and own saved numbers; 403 `TOOL_ACCESS_DENIED`, 409 `DATA_CHANGED`; ≤ 90,000 bytes, 90 saves a minute |
 | Admin | `GET /admin/tools`, `GET /admin/tools/:toolId/access`, `POST …/share` `{email, notify}`, `DELETE …/people/:userId`, `DELETE …/invites/:email` | ✅ AB: counts, who has a tool, share or invite (409 `ALREADY_SHARED`), take back. A new tool goes in `layers/tools/registry.ts` and the webapp's `tools.constants.ts` |

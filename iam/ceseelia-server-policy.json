@@ -50,6 +50,7 @@
       "Action": [
         "cognito-idp:AdminGetUser",
         "cognito-idp:AdminDeleteUser",
+        "cognito-idp:AdminSetUserMFAPreference",
         "cognito-idp:ListUsers",
         "cognito-idp:ListUsersInGroup"
       ],
