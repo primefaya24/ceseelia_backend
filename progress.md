@@ -2094,7 +2094,7 @@ A code from an authenticator app after the password (Cognito's own TOTP; no secr
 - [x] c. `GET /admin/user-mfa/:userId`, `POST …/reset` + `security-emails.ts`. The prod role needs
       `cognito-idp:AdminSetUserMFAPreference` (`iam/`).
 
-## 6l. Stage AD — Try your store before it's live (owner, 2026-12-28)
+## 6l. Stage AD — Try your store before it's live (owner, 2026-12-28) ✅ in prod 2026-12-28
 
 A private link opens a store that isn't live at its real address, with a working cart and checkout,
 up to the payment.
@@ -2611,6 +2611,7 @@ up to the payment.
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | **Prod release** (owner's OK given ahead): Stage AD private preview link, backend then webapp. Checked read-only: a made-up link still gets "Coming soon", no API errors. No store was live yet to check one on prod. |
 | 2026-12-28 | Stage AD private preview link (§6l) built and tested on dev. |
 | 2026-12-28 | Email "Add a second lock to your Ceseelia account" (Stage AC) sent to all 4 prod users, wording approved by the owner (`node/scripts/policy-email/messages/2026-12-28-two-step.mjs`). The owner set up two-step verification with a real phone first. |
 | 2026-12-28 | **Prod release** (owner's OK given ahead): Stage AC two-step verification, in order: CloudFormation (MFA optional), webapp, `AdminSetUserMFAPreference` on `CeseeliaServerRole`, backend. API healthy. The password admin sets it up at the next visit to the admin area. |
