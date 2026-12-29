@@ -3,7 +3,7 @@ import { Request, Response, Router } from "express";
 import { validateAndExecuteHttpApiRoute, storeMember } from "../../../../../layers/core/http";
 import { appConstants } from "../../../../../constants";
 import { MAX_COUNT } from "../../../../../constants/input-limits";
-import { createImageUploads, parseUploadCount } from "../../../../../layers/aws/s3/image-upload";
+import { createImageUpload, createImageUploads, createImageUploadWithSmall, parseUploadCount } from "../../../../../layers/aws/s3/image-upload";
 import { storeChildExists } from "../../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { isUlid } from "../../../../../layers/core/utils";
 import { log } from "../../../../../layers/core/logger";
@@ -12,7 +12,8 @@ import { log } from "../../../../../layers/core/logger";
  * Upload slots for an existing item's images: 1–10 in total (MAX_COUNT.itemImages); 404 if the
  * item isn't in this store (it is always created before its images are uploaded).
  * Returns a presigned POST (`{key, url, fields}`): ≤ 5 MB, fixed content type, tagged pending
- * until the record that uses it is saved (progress.md 2.3).
+ * until the record that uses it is saved (progress.md 2.3). `?small=1` (2.5) adds a `small` slot to
+ * each, for the 800 px copy that lists show; web apps from before it don't ask.
  */
 export default function registerRoute(router: Router): void {
   router.get("/get-item-image-upload-urls/:storeId/:itemId/:pngCount/:jpgCount", (req: Request, res: Response): void => {
@@ -48,7 +49,7 @@ async function executeRouteCore(req: Request, res: Response): Promise<void> {
     }
     const png = parseUploadCount(req.params.pngCount)!;
     const jpg = parseUploadCount(req.params.jpgCount)!;
-    res.send(await createImageUploads(`store/${storeId}/item/${itemId}/images/`, png, jpg));
+    res.send(await createImageUploads(`store/${storeId}/item/${itemId}/images/`, png, jpg, req.query.small === "1" ? createImageUploadWithSmall : createImageUpload));
   } catch (e) {
     log.error({ err: e }, "In store/inventory/get-item-image-upload-urls");
     res

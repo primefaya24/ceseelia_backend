@@ -36,16 +36,23 @@ export function isPhoneOrEmpty(v: string): boolean {
 
 export const isHexColor = (v: string): boolean => /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v);
 
-const IMAGE_FILE = "[0-7][0-9A-HJKMNP-TV-Z]{25}\\.(?:png|jpe?g)";
+const IMAGE_FILE = "[0-7][0-9A-HJKMNP-TV-Z]{25}(?:_l)?\\.(?:png|jpe?g)";
 
 /*
  * Empty, or an S3 key the upload routes generate for this store: `<folder><ULID>.<png|jpg|jpeg>`.
+ * Item photos with a small copy (2.5) end in `_l`; the copy itself (`_s`) is never saved.
  * `folder` must end with "/" and is built from IDs that were already checked with isUlid.
  */
 export function isImageKeyOrEmpty(v: string, folder: string): boolean {
   if (v === "") return true;
   return v.startsWith(folder) && new RegExp(`^${IMAGE_FILE}$`).test(v.slice(folder.length));
 }
+
+/*
+ * The small copy (2.5) of an item photo, for lists and thumbnails: `<ULID>_l.jpg` → `<ULID>_s.jpg`.
+ * Photos from before 2026-12-28 have none: their own key comes back.
+ */
+export const smallImageKey = (key: string): string => key.replace(/_l\.(png|jpe?g)$/, "_s.$1");
 
 export const storeImageFolder = {
   logo: (storeId: string) => `store/${storeId}/images/logo/`,

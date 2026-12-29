@@ -8,6 +8,7 @@ import { getStorageImageUrl } from "../../../../../layers/core/utils";
 import { getSlugOwner } from "../../../../../layers/aws/dynamodb/dynamo-entities/slug";
 import { getPublicStoreItem, getStorePreview } from "../../../../../layers/aws/dynamodb/dynamo-entities/store";
 import { log } from "../../../../../layers/core/logger";
+import { smallImageKey } from "../../../../../layers/core/utils/validation";
 
 /*
  * GET /store/public/preview/:slug[/:itemId]  (public; L.9 / WA 3.6 link previews)
@@ -158,7 +159,7 @@ async function sendPreview(res: Response, slug: string, itemId: string | null): 
         send(res, 200, {
           title: `${found.item.storeItemName} · ${store.storeName}`,
           description: previewText(found.item.storeItemDescription || storePage.description),
-          image: imageUrl(found.item.storeItemImageUris?.[0] ?? "") || storePage.image,
+          image: imageUrl(smallImageKey(found.item.storeItemImageUris?.[0] ?? "")) || storePage.image,
           url: storeUrl(slug, `/?item=${encodeURIComponent(itemId)}`),
           type: "product",
         });

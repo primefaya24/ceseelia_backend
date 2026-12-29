@@ -11,6 +11,7 @@ vi.mock("../layers/aws/cognito", () => ({ verifyCognitoAccessToken: vi.fn() }));
 
 import { verifyCognitoAccessToken } from "../layers/aws/cognito";
 import { createApp } from "../app";
+import { isImageKeyOrEmpty, smallImageKey, storeImageFolder } from "../layers/core/utils/validation";
 import {
   createImageUpload,
   IMAGE_UPLOAD_MAX_BYTES,
@@ -126,6 +127,30 @@ describe("upload routes (2.3a–c)", () => {
     const missing = await get(`/store/inventory/get-item-image-upload-urls/${STORE}/${ID}/0/3`);
     expect(missing.status).toBe(404);
     expect(missing.body.message).toBe("Item not found");
+  });
+
+  it("item, ?small=1: each slot comes with one for its small copy (2.5)", async () => {
+    ddb.on(GetCommand).resolves({ Item: { pk: `STORE#${STORE}` } });
+    const { body } = await get(`/store/inventory/get-item-image-upload-urls/${STORE}/${ID}/1/1?small=1`);
+    for (const [type, slot] of [["png", body.png[0]], ["jpg", body.jpg[0]]] as const) {
+      expect(slot.key).toMatch(new RegExp(`/images/[0-9A-Z]{26}_l\\.${type}$`));
+      expect(slot.small.key).toBe(smallImageKey(slot.key));
+      expect(slot.small.key).toMatch(new RegExp(`_s\\.${type}$`));
+      expect(slot.small.fields.key).toBe(slot.small.key);
+      expect(isImageKeyOrEmpty(slot.key, storeImageFolder.item(STORE, ID))).toBe(true);
+      expect(isImageKeyOrEmpty(slot.small.key, storeImageFolder.item(STORE, ID))).toBe(false);
+    }
+    const old = await get(`/store/inventory/get-item-image-upload-urls/${STORE}/${ID}/0/1`);
+    expect(old.body.jpg[0].small).toBeUndefined();
+    expect(old.body.jpg[0].key).toMatch(/[0-9A-Z]{26}\.jpg$/);
+  });
+
+  it("keeping a photo keeps its small copy; an older photo has none", async () => {
+    s3.on(DeleteObjectTaggingCommand).resolves({});
+    await markImagesKept(["store/a/X_l.jpg", "store/a/OLD.jpg"]);
+    expect(s3.commandCalls(DeleteObjectTaggingCommand).map((c) => c.args[0].input.Key).sort()).toEqual([
+      "store/a/OLD.jpg", "store/a/X_l.jpg", "store/a/X_s.jpg",
+    ]);
   });
 
   it("item: 11 images → 400", async () => {

@@ -9,6 +9,7 @@ import { IMAGE_CACHE_CONTROL } from "../../core/http/cache";
 import { DeleteObjectTaggingCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import * as ULID from "ulid";
+import { smallImageKey } from "../../core/utils/validation";
 import { appConstants } from "../../../constants";
 import { S3_STORAGE_BUCKET_NAME } from "../../../config";
 
@@ -42,11 +43,23 @@ export interface ImageUpload {
   key: string;
   url: string;
   fields: Record<string, string>;
+  /* Item photos (2.5): the slot for the small copy. Only `key` is saved. */
+  small?: ImageUpload;
 }
 
 /* One upload slot under `folder` (which ends with `/`). */
 export async function createImageUpload(folder: string, type: ImageType): Promise<ImageUpload> {
-  const key = `${folder}${ULID.ulid()}.${type}`;
+  return uploadFor(`${folder}${ULID.ulid()}.${type}`, type);
+}
+
+/* An item photo and its small copy (2.5): the same ULID, `_l` and `_s` (see `smallImageKey`). */
+export async function createImageUploadWithSmall(folder: string, type: ImageType): Promise<ImageUpload> {
+  const key = `${folder}${ULID.ulid()}_l.${type}`;
+  const [large, small] = await Promise.all([uploadFor(key, type), uploadFor(smallImageKey(key), type)]);
+  return { ...large, small };
+}
+
+async function uploadFor(key: string, type: ImageType): Promise<ImageUpload> {
   const contentType = CONTENT_TYPE[type];
   const { url, fields } = await createPresignedPost(s3Client, {
     Bucket: S3_STORAGE_BUCKET_NAME,
@@ -68,11 +81,12 @@ export async function createImageUpload(folder: string, type: ImageType): Promis
 export async function createImageUploads(
   folder: string,
   pngCount: number,
-  jpgCount: number
+  jpgCount: number,
+  create: typeof createImageUpload = createImageUpload
 ): Promise<{ png: ImageUpload[]; jpg: ImageUpload[] }> {
   const [png, jpg] = await Promise.all([
-    Promise.all(Array.from({ length: pngCount }, () => createImageUpload(folder, "png"))),
-    Promise.all(Array.from({ length: jpgCount }, () => createImageUpload(folder, "jpg"))),
+    Promise.all(Array.from({ length: pngCount }, () => create(folder, "png"))),
+    Promise.all(Array.from({ length: jpgCount }, () => create(folder, "jpg"))),
   ]);
   return { png, jpg };
 }
@@ -85,7 +99,8 @@ export async function createImageUploads(
  * so the save fails instead of saving a reference to an image that will be deleted.
  */
 export async function markImagesKept(keys: Array<string | null | undefined>): Promise<void> {
-  const unique = [...new Set(keys.filter((k): k is string => typeof k === "string" && k.startsWith("store/")))];
+  const used = keys.filter((k): k is string => typeof k === "string" && k.startsWith("store/"));
+  const unique = [...new Set(used.flatMap((k) => [k, smallImageKey(k)]))];
   await Promise.all(
     unique.map(async (Key) => {
       try {

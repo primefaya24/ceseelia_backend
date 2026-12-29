@@ -8,6 +8,7 @@ import { StoreSettings } from "../interfaces/store";
 import { CaProvince, isCaProvince } from "../tax/canada";
 import geoip from "geoip-lite";
 import { log } from "../logger";
+import { smallImageKey } from "./validation";
 
 /*
  * Checks whether user is admin
@@ -438,7 +439,7 @@ export async function cleanUpS3Folder(
           keepImageUris.filter(
             (uri: unknown): uri is string =>
               typeof uri === "string" && uri.trim().length > 0
-          )
+          ).flatMap((uri) => [uri, smallImageKey(uri)]) // 2.5: a photo keeps its small copy
         )
       : new Set<string>();
     const keysToDelete: string[] = currentS3Uris.filter(

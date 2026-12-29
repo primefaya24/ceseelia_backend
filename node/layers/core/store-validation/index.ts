@@ -4,6 +4,7 @@ import { AiBatch, AiBatchItem, AiFinding, reviewBatch } from "./ai";
 import { runRuleChecks, RuleHit } from "./rules";
 import { chunk, pickImageItems } from "./select";
 import { log } from "../logger";
+import { smallImageKey } from "../utils/validation";
 
 /*
  * The AI store check (progress.md P.4c / L.2, owner decisions 2026-11-14).
@@ -70,7 +71,7 @@ function batchItem(i: StoreItem, categoryName: string, withImage: boolean): AiBa
     category: categoryName,
     prices: Object.fromEntries(Object.entries(i.storeItemPrices ?? {}).map(([c, v]) => [c, major(v as number)])),
     options: (i.storeItemCustomParams ?? []).map((p) => `${p.storeParamLabel}: ${(p.storeParamOptions ?? []).join(", ")}`),
-    ...(withImage && i.storeItemImageUris?.[0] ? { imageUri: i.storeItemImageUris[0] } : {}),
+    ...(withImage && i.storeItemImageUris?.[0] ? { imageUri: smallImageKey(i.storeItemImageUris[0]) } : {}),
   };
 }
 

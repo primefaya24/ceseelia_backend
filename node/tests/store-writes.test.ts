@@ -315,4 +315,18 @@ describe("image cleanup runs only after a successful write", () => {
     const deleted = s3.commandCalls(DeleteObjectsCommand)[0].args[0].input.Delete?.Objects?.map((o) => o.Key);
     expect(deleted).toEqual([`${folder}old.png`]);
   });
+
+  it("item: a photo keeps its small copy; a removed photo loses both (2.5)", async () => {
+    ddb.on(UpdateCommand).resolves({});
+    ddb.on(TransactWriteCommand).resolves({});
+    ddb.on(GetCommand).resolves({ Item: { storeItemCategoryId: item().storeItemCategoryId } });
+    const [used, removed] = [ulid(), ulid()].map((id) => [`${itemFolder}${id}_l.jpg`, `${itemFolder}${id}_s.jpg`]);
+    s3.on(ListObjectsV2Command).resolves({ Contents: [...used, ...removed].map((Key) => ({ Key })) });
+    s3.on(DeleteObjectsCommand).resolves({});
+    const res = await asAdmin("/store/inventory/create-item").send({
+      storeId: STORE, storeItemId: ID, isUpdate: true, storeItem: { ...item(), storeItemImageUris: [used[0]] },
+    });
+    expect(res.status).toBe(200);
+    expect(s3.commandCalls(DeleteObjectsCommand)[0].args[0].input.Delete?.Objects?.map((o) => o.Key)).toEqual(removed);
+  });
 });
