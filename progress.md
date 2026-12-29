@@ -2611,6 +2611,7 @@ up to the payment.
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | **Prod release** (owner's OK given ahead): sharp item photos (2.5), backend then webapp. The 29 item photos already on prod are still the 350 px ones until uploaded again. |
 | 2026-12-28 | Item photos: `get-item-image-upload-urls?small=1` adds a slot for an 800 px small copy (`<ULID>_l` / `<ULID>_s`); saves keep it, cleanup removes both, link previews and the AI check use it. |
 | 2026-12-28 | **Prod release** (owner's OK given ahead): Stage AD private preview link, backend then webapp. Checked read-only: a made-up link still gets "Coming soon", no API errors. No store was live yet to check one on prod. |
 | 2026-12-28 | Stage AD private preview link (§6l) built and tested on dev. |
